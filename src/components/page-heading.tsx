@@ -1,0 +1,2 @@
+import Link from 'next/link'
+export function PageHeading({title,description,action}:{title:string;description:string;action?:{href:string;label:string}}){return <div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="page-title">{title}</h1><p className="muted mt-2 text-sm">{description}</p></div>{action&&<Link href={action.href} className="btn btn-primary">+ {action.label}</Link>}</div>}

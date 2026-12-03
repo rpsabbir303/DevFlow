@@ -1,0 +1,83 @@
+# DevFlow Database Backup & Recovery Runbook
+
+This runbook defines backup verification, pre-migration safety, and non-destructive recovery procedures for DevFlow's Supabase PostgreSQL database, Storage buckets, and Project Vault encryption keys.
+
+## 1. Golden Rules
+
+1. **Never assume a backup exists without checking.** Always run `npm.cmd run db:backup:check -- --env=production` before risky operations.
+2. **Never run `supabase db reset` on staging or production.**
+3. **Never delete or overwrite production data automatically.**
+4. **Never expose database credentials, service-role keys, or `PROJECT_VAULT_ENCRYPTION_KEY` in logs, commits, or tickets.**
+5. **Back up `PROJECT_VAULT_ENCRYPTION_KEY` separately from database dumps.** A database dump without `PROJECT_VAULT_ENCRYPTION_KEY` (and any historical keys in `PROJECT_VAULT_ENCRYPTION_KEYS_JSON`) cannot decrypt `project_credentials` or secret `project_environment_variables`.
+
+## 2. Verifying Backup Availability
+
+Supabase provides physical backups (Pro/Team plans) and Point-in-Time Recovery (PITR add-on). Check live backup availability using either:
+
+```powershell
+# Automated read-only check via Management API
+npm.cmd run db:backup:check -- --env=production
+
+# Enforce non-zero exit if physical backup or PITR is not active
+npm.cmd run db:backup:check -- --env=production --require-backup
+
+# Official Supabase CLI command
+npx supabase backups list --remote=<PROJECT_REF> --output json
+```
+
+### If Running on Supabase Free Plan (No Managed Physical Backups)
+
+Supabase Free tier does not retain managed physical backups or PITR. Before applying major migrations when no physical backup is verified:
+1. Take an encrypted logical schema + data backup using the official CLI (`supabase db dump`) stored securely outside git (never commit `.sql` data dumps to the repository):
+   ```powershell
+   npx supabase db dump --remote=<PROJECT_REF> -f backup_schema.sql
+   npx supabase db dump --remote=<PROJECT_REF> --data-only -f backup_data.sql
+   ```
+2. Upgrade to Supabase Pro (+ PITR if RPO < 24h is required) before opening production to external client secrets.
+
+## 3. Recovery Scenarios
+
+### Scenario A: Failed or Partially Applied Migration in Production
+
+Supabase CLI wraps individual migration files in a transaction by default, rolling back cleanly on error. If a manual SQL Editor execution or multi-statement change left partial objects:
+
+1. **Inspect live catalog state first (read-only)**:
+   ```powershell
+   npm.cmd run db:reconcile
+   ```
+   Or run `supabase/diagnostics/004_full_migration_reconciliation.sql` read-only in Supabase SQL Editor.
+2. **Do not** re-run old migration files blindly. Create a forward-only idempotent repair migration:
+   ```powershell
+   npm.cmd run db:new-migration -- fix_<description>
+   ```
+3. Validate, test on staging first, and apply via `npm.cmd run db:migrate:production`.
+
+### Scenario B: Accidental Data Loss / Need Point-in-Time Restore (PITR)
+
+1. Confirm available restore points first:
+   ```powershell
+   npx supabase backups list --remote=<PROJECT_REF>
+   ```
+2. Check if PITR is enabled (`pitrEnabled: true`).
+3. Put the application into maintenance or pause mutating deployments in Vercel.
+4. Restore to the target UTC timestamp (recall DevFlow UI uses `Asia/Dhaka` = `UTC+6`, so subtract 6 hours when converting local incident time to UTC!) via **Supabase Dashboard → Database → Backups** or `npx supabase backups restore --remote=<PROJECT_REF>` (manual operator action only; never automated).
+5. After restore completes, verify database integrity immediately:
+   ```powershell
+   npm.cmd run db:reconcile
+   npm.cmd run db:verify -- --env=production --strict-catalog
+   ```
+
+### Scenario C: Project Vault Key Compromise or Rotation
+
+1. Generate a new 32-byte key:
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+2. Move the previous key into `PROJECT_VAULT_ENCRYPTION_KEYS_JSON` (e.g. `{"v1":"<previous_key>"}`), set `PROJECT_VAULT_ENCRYPTION_KEY_ID=v2`, and set `PROJECT_VAULT_ENCRYPTION_KEY` to the new key in Vercel (Preview & Production) and local `.env.local`.
+3. Existing `v1` records remain readable via `PROJECT_VAULT_ENCRYPTION_KEYS_JSON` while new/updated secrets encrypt under `v2` (`encryption_key_id = 'v2'`).
+4. Note: `protect_vault_resource_immutable_fields()` enforces that `encryption_key_id` and `encryption_version` match the ciphertext envelope `kid` and `v` and only change when the ciphertext itself is re-encrypted.
+
+### Scenario D: Storage Bucket Policy or File Incident
+
+- Private buckets (`work-attachments`, `workspace-assets`, `project-vault-files`) are non-public (`public = false`).
+- If `project-vault-files` Storage policies ever show missing or drifted in `db:verify`, verify the executing database role has permission on `storage.objects` and deploy an additive migration with `DROP POLICY IF EXISTS` + `CREATE POLICY` (never silent `insufficient_privilege` handlers).

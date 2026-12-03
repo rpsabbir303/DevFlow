@@ -1,0 +1,230 @@
+'use client'
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import {
+  flexRender,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type FilterFn,
+  type SortingState,
+} from '@tanstack/react-table'
+import type { Entity } from '@/types/models'
+import { titleCase } from '@/config/pages'
+import { formatDisplayDate } from '@/lib/dates'
+
+type Props = { rows: Entity[]; columns: string[]; hrefBase?: string; statuses?: string[]; title?: string }
+
+const matchRow: FilterFn<Entity> = (row, _columnId, filterValue) => {
+  const query = String(filterValue || '').trim().toLowerCase()
+  if (!query) return true
+  return Object.entries(row.original).some(([key, value]) => {
+    if (value == null) return false
+    const raw = String(value).toLowerCase()
+    if (raw.includes(query)) return true
+    if (key === 'status' || key === 'priority') {
+      return titleCase(String(value)).toLowerCase().includes(query)
+    }
+    return false
+  })
+}
+
+export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Props) {
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [sorting, setSorting] = useState<SortingState>([])
+
+  const definitions = useMemo<ColumnDef<Entity>[]>(
+    () => [
+      ...columns.map(
+        column =>
+          ({
+            id: column,
+            accessorFn: (row: Entity) => row[column],
+            header: () => titleCase(column),
+            cell: ({ getValue }: { getValue: () => unknown }) => {
+              const value = getValue()
+              if (column === 'status' || column === 'priority') {
+                return (
+                  <span
+                    className={`badge ${
+                      value === 'URGENT' || value === 'REJECTED' || value === 'INACTIVE'
+                        ? '!bg-rose-50 !text-rose-700'
+                        : value === 'APPROVED' || value === 'ACTIVE' || value === 'COMPLETED'
+                          ? '!bg-emerald-50 !text-emerald-700'
+                          : value === 'REVISION_REQUIRED' || value === 'ON_HOLD' || value === 'PENDING'
+                            ? '!bg-amber-50 !text-amber-800'
+                            : value === 'EXPIRED'
+                              ? '!bg-orange-50 !text-orange-800'
+                              : value === 'CANCELLED'
+                                ? '!bg-slate-100 !text-slate-600'
+                                : ''
+                    }`}
+                  >
+                    {value ? titleCase(String(value)) : '—'}
+                  </span>
+                )
+              }
+              if (column === 'progress') {
+                return value == null ? '—' : `${value}%`
+              }
+              const formattedDate = formatDisplayDate(value)
+              if (formattedDate) return formattedDate
+              return value == null || value === '' ? '—' : String(value)
+            },
+          }) as ColumnDef<Entity>
+      ),
+      ...(hrefBase
+        ? [
+            {
+              id: 'open',
+              enableSorting: false,
+              header: () => <span className="sr-only">Open</span>,
+              cell: ({ row }: { row: { original: Entity } }) => (
+                <Link className="font-semibold text-indigo-600 hover:underline" href={`${hrefBase}/${row.original.id}`}>
+                  View
+                </Link>
+              ),
+            } as ColumnDef<Entity>,
+          ]
+        : []),
+    ],
+    [columns, hrefBase]
+  )
+
+  const filtered = useMemo(() => (status ? rows.filter(row => row.status === status) : rows), [rows, status])
+
+  // TanStack Table manages its own memoization; React Compiler skips this hook.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: filtered,
+    columns: definitions,
+    state: { globalFilter: search, sorting },
+    globalFilterFn: matchRow,
+    onGlobalFilterChange: setSearch,
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 10 } },
+  })
+
+  const count = table.getFilteredRowModel().rows.length
+  const page = table.getState().pagination.pageIndex
+
+  return (
+    <div className="card">
+      <div className="flex flex-wrap gap-3 border-b border-slate-100 p-4">
+        <input
+          aria-label={`Search ${title || 'records'}`}
+          className="input max-w-xs"
+          placeholder="Search records…"
+          value={search}
+          onChange={event => {
+            setSearch(event.target.value)
+            table.setPageIndex(0)
+          }}
+        />
+        {statuses.length > 1 && (
+          <select
+            aria-label="Filter by status"
+            className="input max-w-56"
+            value={status}
+            onChange={event => {
+              setStatus(event.target.value)
+              table.setPageIndex(0)
+            }}
+          >
+            <option value="">All statuses</option>
+            {statuses.map(item => (
+              <option key={item} value={item}>
+                {titleCase(item)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            {table.getHeaderGroups().map(group => (
+              <tr key={group.id}>
+                {group.headers.map(header => {
+                  const sorted = header.column.getIsSorted()
+                  return (
+                    <th
+                      key={header.id}
+                      aria-sort={
+                        header.column.getCanSort()
+                          ? sorted === 'asc'
+                            ? 'ascending'
+                            : sorted === 'desc'
+                              ? 'descending'
+                              : 'none'
+                          : undefined
+                      }
+                    >
+                      {header.column.getCanSort() ? (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-left"
+                          onClick={header.column.getToggleSortingHandler()}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {sorted === 'asc' ? ' ↑' : sorted === 'desc' ? ' ↓' : ''}
+                        </button>
+                      ) : (
+                        flexRender(header.column.columnDef.header, header.getContext())
+                      )}
+                    </th>
+                  )
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody>
+            {table.getRowModel().rows.map(row => (
+              <tr key={row.id}>
+                {row.getVisibleCells().map(cell => (
+                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {count === 0 && (
+          <div className="p-12 text-center text-sm text-slate-500">
+            {rows.length === 0 ? 'No records yet.' : 'No matching records found. Try another search or filter.'}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-500">
+        <span>
+          {count === 0 ? 0 : page * 10 + 1}–{Math.min((page + 1) * 10, count)} of {count}
+        </span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-secondary disabled:opacity-40"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary disabled:opacity-40"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

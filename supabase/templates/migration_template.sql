@@ -1,0 +1,42 @@
+-- ============================================================================
+-- DevFlow Feature Migration Template
+-- Copy via: npm run db:new-migration -- <snake_case_description>
+--
+-- Every feature migration MUST declare all four sections together:
+--   1. Schema / Foreign Keys / Indexes (using explicit constraint names on multi-FK tables)
+--   2. Row Level Security (enable + FORCE RLS + Admin & Developer policies using is_admin()/is_active()/can_access_project())
+--   3. Least-Privilege GRANT / REVOKE (explicit privileges; never GRANT ALL or grant to anon/PUBLIC)
+--   4. Functions / RPCs (SET search_path = public, explicit REVOKE/GRANT EXECUTE)
+--   5. Fail-loud Storage policies (never wrap storage.objects policies in silent insufficient_privilege handlers)
+--
+-- Checklist before pushing:
+--   [ ] Updated src/lib/supabase/permissions-matrix.ts if tables/columns/RPCs changed
+--   [ ] Used explicit FK hints (!constraint_name) in src/lib/repository.ts for multi-FK embeds
+--   [ ] Updated README.md permission matrix if table access changed
+--   [ ] Passed npm run db:validate && npm run db:check && npm run typecheck && npm run lint && npm run db:test
+-- ============================================================================
+
+-- 1. Schema, foreign keys & indexes ------------------------------------------
+-- Example:
+-- create table if not exists public.example_items (
+--   id uuid primary key default gen_random_uuid(),
+--   owner_id uuid not null references public.profiles(id),
+--   created_at timestamptz not null default now()
+-- );
+-- create index if not exists idx_example_items_owner_id on public.example_items (owner_id);
+
+-- 2. Functions & triggers (always set search_path = public) ------------------
+-- Example:
+-- create or replace function public.example_rpc(...) ... set search_path = public ...
+-- revoke all on function public.example_rpc(...) from public, anon;
+-- grant execute on function public.example_rpc(...) to authenticated;
+
+-- 3. Row Level Security ------------------------------------------------------
+-- alter table public.example_items enable row level security;
+-- alter table public.example_items force row level security;
+-- drop policy if exists example_admin on public.example_items;
+-- create policy example_admin on public.example_items ...
+
+-- 4. Least-privilege GRANT / REVOKE ------------------------------------------
+-- revoke select, insert, update, delete, truncate, references, trigger on table public.example_items from public, anon, authenticated;
+-- grant select on table public.example_items to authenticated;
