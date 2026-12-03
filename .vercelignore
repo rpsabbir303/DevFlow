@@ -1,0 +1,17 @@
+.npm-cache
+.next
+node_modules
+.git
+.env
+.env.*
+!.env.example
+.vercel
+supabase/.temp
+coverage
+*.tsbuildinfo
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+backup*.sql
