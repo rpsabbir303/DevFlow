@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useForm, useWatch, type Resolver } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -7,6 +8,7 @@ import { isDemoMode } from '@/lib/config'
 import { dhakaToday } from '@/lib/dates'
 import { fields, schemas, type FormKind } from '@/lib/forms'
 import { titleCase } from '@/config/pages'
+import { SearchableMultiSelect, type SelectableItem } from '@/components/searchable-multi-select'
 
 type Choice = {
   id: string
@@ -15,6 +17,8 @@ type Choice = {
   project_id?: string
   project_ids?: string[]
   status?: string
+  email?: string
+  job_title?: string | null
 }
 type Props = {
   kind: FormKind
@@ -119,6 +123,36 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
 
   const selectedClientId = useWatch({ control, name: 'client_id' })
   const selectedProjectId = useWatch({ control, name: 'project_id' })
+  const watchedAssignees = useWatch({ control, name: 'assigned_developer_ids' })
+  const selectedAssignees = useMemo(
+    () => (Array.isArray(watchedAssignees) ? watchedAssignees.map(item => String(item)) : []),
+    [watchedAssignees],
+  )
+
+  // Assignee choices are always limited to members of the selected project (Admin-only field).
+  const assigneeItems = useMemo<SelectableItem[]>(() => {
+    if (kind !== 'tasks' || !selectedProjectId) return []
+    const selectedSet = new Set(selectedAssignees)
+    return (loadedChoices.assigned_developer_ids || [])
+      .filter(choice => choice.project_ids?.includes(String(selectedProjectId)))
+      .filter(choice => choice.status === 'ACTIVE' || choice.status === undefined || selectedSet.has(choice.id))
+      .map(choice => ({
+        id: choice.id,
+        title: choice.label,
+        subtitle: choice.email,
+        meta: choice.job_title,
+        badge: choice.status && choice.status !== 'ACTIVE' ? 'Inactive' : null,
+      }))
+  }, [kind, selectedProjectId, loadedChoices.assigned_developer_ids, selectedAssignees])
+
+  useEffect(() => {
+    if (kind !== 'tasks' || role !== 'ADMIN' || choicesLoading || !loadedChoices.assigned_developer_ids) return
+    const allowed = new Set(assigneeItems.map(item => item.id))
+    const pruned = selectedAssignees.filter(idValue => allowed.has(idValue))
+    if (pruned.length !== selectedAssignees.length) {
+      setValue('assigned_developer_ids', pruned, { shouldDirty: true })
+    }
+  }, [kind, role, choicesLoading, loadedChoices.assigned_developer_ids, assigneeItems, selectedAssignees, setValue])
 
   useEffect(() => {
     if (kind !== 'completed_work' || !selectedClientId || !selectedProjectId) return
@@ -214,9 +248,54 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
             if (kind === 'completed_work' && field.name === 'project_id' && selectedClientId) {
               selectChoices = selectChoices.filter(choice => !choice.client_id || choice.client_id === String(selectedClientId))
             }
-            if (role === 'DEVELOPER' && kind === 'tasks' && field.name === 'assigned_developer_ids' && selectedProjectId) {
-              selectChoices = selectChoices.filter(
-                choice => !choice.project_ids || choice.project_ids.includes(String(selectedProjectId)),
+            // Task assignment is an Admin-only workflow; developers never see this field.
+            if (kind === 'tasks' && field.name === 'assigned_developer_ids') {
+              if (role !== 'ADMIN') return null
+              return (
+                <div key={field.name} className="sm:col-span-2">
+                  <label className="label" htmlFor="assignee-search">
+                    Assignees
+                    <span className="ml-1.5 text-[11px] font-normal text-slate-400">
+                      (ACTIVE developers assigned to the selected project)
+                    </span>
+                  </label>
+                  {!selectedProjectId && !choicesLoading ? (
+                    <p className="rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-600">
+                      Select a project first to choose from its assigned developers.
+                    </p>
+                  ) : (
+                    <SearchableMultiSelect
+                      items={assigneeItems}
+                      selected={selectedAssignees}
+                      onChange={ids => setValue('assigned_developer_ids', ids, { shouldDirty: true })}
+                      loading={choicesLoading}
+                      searchLabel="Search project developers"
+                      searchPlaceholder="Search by name or email"
+                      noMatchMessage="No project developers match your search."
+                      maxHeightClass="max-h-56"
+                      emptyMessage={
+                        <>
+                          <p className="font-semibold">No active developers are assigned to this project</p>
+                          <p className="mt-1 text-xs">
+                            Assign developers from the{' '}
+                            <Link
+                              href={`/admin/projects/${String(selectedProjectId)}?tab=team`}
+                              className="font-semibold text-indigo-600 hover:underline"
+                            >
+                              project Team tab
+                            </Link>{' '}
+                            before assigning tasks.
+                          </p>
+                        </>
+                      }
+                    />
+                  )}
+                  {errors[field.name]?.message && (
+                    <p role="alert" className="mt-1 text-xs text-rose-600">
+                      {String(errors[field.name]?.message)}
+                    </p>
+                  )}
+                </div>
               )
             }
 

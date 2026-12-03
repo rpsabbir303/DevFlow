@@ -55,6 +55,10 @@ expected_functions(function_name) AS (
     ('on_task_assigned'),
     ('log_entity_activity'),
     ('sync_task_assignment_to_project_member'),
+    ('set_project_members'),
+    ('set_developer_projects'),
+    ('apply_project_member_changes'),
+    ('enforce_task_assignment_membership'),
     ('set_updated_at'),
     ('protect_vault_resource_immutable_fields'),
     ('is_valid_aes_gcm_envelope')

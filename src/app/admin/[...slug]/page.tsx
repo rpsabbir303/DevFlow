@@ -39,6 +39,11 @@ import { EvidenceAttachments } from '@/components/evidence-attachments'
 import { CompanySettingsForm } from '@/components/company-settings-form'
 import { ProfileSettingsForm } from '@/components/profile-settings-form'
 import { TaskStatusControl } from '@/components/task-status-control'
+import { AssigneeAvatars } from '@/components/assignee-avatars'
+import { ProjectTeamManager } from '@/components/project-team-manager'
+import { DeveloperProjectAssignments } from '@/components/developer-project-assignments'
+import { TaskAssigneesManager } from '@/components/task-assignees-manager'
+import { taskAssigneesOf } from '@/lib/project-assignments'
 import { ProjectVault } from '@/components/vault/project-vault'
 import { isVaultEncryptionConfigured } from '@/lib/vault/crypto'
 import type { Entity } from '@/types/models'
@@ -237,10 +242,17 @@ export default async function AdminPage({
       )
     }
     if (!['clients', 'projects', 'tasks'].includes(section)) notFound()
+    const presetProject =
+      section === 'tasks' && typeof query.project_id === 'string' && z.uuid().safeParse(query.project_id).success
+        ? query.project_id
+        : null
     return (
       <>
         <PageHeading title={`New ${section.slice(0, -1)}`} description={`Add a ${section.slice(0, -1)} to your workspace.`} />
-        <RecordForm kind={section as 'clients' | 'projects' | 'tasks'} />
+        <RecordForm
+          kind={section as 'clients' | 'projects' | 'tasks'}
+          initial={presetProject ? { status: 'BACKLOG', priority: 'MEDIUM', project_id: presetProject } : undefined}
+        />
       </>
     )
   }
@@ -386,24 +398,14 @@ export default async function AdminPage({
       const activeTasks = projectTasks.rows.filter(t => t.status !== 'CANCELLED')
       const approvedTasks = activeTasks.filter(t => t.status === 'APPROVED')
       const progress = activeTasks.length ? Math.round((approvedTasks.length / activeTasks.length) * 100) : 0
-      const memberNames = ((membersRes.data || []) as Array<Record<string, unknown>>)
-        .map(row => (row.profiles as { full_name?: string } | null)?.full_name || '')
-        .filter(Boolean)
-      const devNames = Array.from(
-        new Set([
-          ...memberNames,
-          ...projectTasks.rows
-            .flatMap(t => String(t.assignee_name || '').split(','))
-            .map(s => s.trim())
-            .filter(Boolean),
-        ]),
-      )
+      // Team = explicit project_members only (task assignment requires membership).
+      const memberCount = ((membersRes.data || []) as Array<Record<string, unknown>>).length
 
       const tabs = [
         ['overview', 'Overview'],
         ['tasks', `Tasks (${projectTasks.rows.length})`],
         ['board', 'Task Board'],
-        ['team', `Team (${devNames.length})`],
+        ['team', `Team (${memberCount})`],
         ['vault', 'Project Vault'],
         ['reports', 'Reports'],
         ['activity', 'Activity'],
@@ -454,7 +456,10 @@ export default async function AdminPage({
             <section className="card max-w-4xl p-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-bold">Project tasks ({projectTasks.rows.length})</h2>
-                <Link className="text-xs font-semibold text-indigo-600 hover:underline" href="/admin/tasks/new">
+                <Link
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  href={`/admin/tasks/new?project_id=${actualId}`}
+                >
                   + New task
                 </Link>
               </div>
@@ -463,37 +468,26 @@ export default async function AdminPage({
               ) : (
                 <ul className="space-y-2 text-sm">
                   {projectTasks.rows.map(task => (
-                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3">
-                      <div>
+                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                      <div className="min-w-0">
                         <Link href={`/admin/tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
                           {String(task.title)}
                         </Link>
-                        <p className="muted text-xs">{String(task.assignee_name || 'Unassigned')}</p>
+                        <div className="mt-1">
+                          <AssigneeAvatars assignees={taskAssigneesOf(task as { assignees?: unknown })} showNames />
+                        </div>
                       </div>
-                      <span className="badge">{titleCase(String(task.status || ''))}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="badge">{titleCase(String(task.status || ''))}</span>
+                        <TaskAssigneesManager taskId={task.id} taskTitle={String(task.title)} compact />
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
             </section>
           ) : activeTab === 'team' ? (
-            <section className="card max-w-4xl p-6 space-y-4">
-              <h2 className="font-bold">Assigned team</h2>
-              {devNames.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {devNames.map(name => (
-                    <span key={name} className="badge">
-                      {name}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted text-sm">No developers assigned to project tasks yet.</p>
-              )}
-              <p className="muted text-xs">
-                Developers assigned to tasks in this project automatically receive scoped access to this project&apos;s Project Vault.
-              </p>
-            </section>
+            <ProjectTeamManager projectId={actualId} projectName={String(record.name || 'this project')} variant="team" />
           ) : activeTab === 'activity' ? (
             <section className="card max-w-4xl p-6 space-y-4">
               <h2 className="font-bold">Project resource activity</h2>
@@ -547,20 +541,9 @@ export default async function AdminPage({
                 <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-indigo-600" style={{ width: `${progress}%` }} />
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="label">Assigned developers</p>
-                    {devNames.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {devNames.map(name => (
-                          <span key={name} className="badge">
-                            {name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="muted text-sm">No developers assigned to project tasks yet.</p>
-                    )}
+                <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <ProjectTeamManager projectId={actualId} projectName={String(record.name || 'this project')} variant="summary" />
                   </div>
                   <Link href={`/admin/projects/${actualId}?tab=vault`} className="btn btn-primary text-xs">
                     Open Project Vault
@@ -701,6 +684,9 @@ export default async function AdminPage({
               }}
             />
           )}
+          {record.role === 'DEVELOPER' && (
+            <DeveloperProjectAssignments developerId={actualId} developerName={String(record.full_name || '')} />
+          )}
           <section className="card p-6">
             <h2 className="font-bold">Workload & performance</h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-4 text-sm">
@@ -743,7 +729,21 @@ export default async function AdminPage({
 
     if (section === 'tasks') {
       const taskSubs = await list('submissions', { limit: 100, eq: { task_id: actualId } })
+      const taskAssignees = taskAssigneesOf(record as { assignees?: unknown })
       extraSection = (
+        <>
+        <section className="card mt-6 max-w-4xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold">Assignees ({taskAssignees.length})</h2>
+              <p className="muted text-xs">Only developers assigned to this task&apos;s project can be assigned.</p>
+            </div>
+            <TaskAssigneesManager taskId={actualId} taskTitle={String(record.title || 'task')} label="Manage assignees" />
+          </div>
+          <div className="mt-4">
+            <AssigneeAvatars assignees={taskAssignees} showNames max={8} emptyLabel="No developers assigned to this task yet." />
+          </div>
+        </section>
         <section className="card mt-6 max-w-4xl p-6">
           <h2 className="mb-3 font-bold">Task submissions ({taskSubs.rows.length})</h2>
           {taskSubs.rows.length === 0 ? (
@@ -766,6 +766,7 @@ export default async function AdminPage({
             </ul>
           )}
         </section>
+        </>
       )
     }
 
@@ -831,6 +832,7 @@ export default async function AdminPage({
                     'created_by',
                     'reviewed_by',
                     'assigned_developer_ids',
+                    'assignees',
                     'avatar_path',
                   ].includes(key),
               )

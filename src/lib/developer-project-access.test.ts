@@ -84,9 +84,52 @@ describe('Developer Full Project-Level Access & Admin Restrictions', () => {
             },
           }
         }
+        if (table === 'task_assignments') {
+          return { select: () => ({ eq: async () => ({ data: [], error: null }) }) }
+        }
         return {}
       },
     })
+
+    // 0. Developers can never assign developers (to themselves or others) on create or edit
+    const selfAssignRes = await postRecord(
+      makeReq('http://localhost:3000/api/records', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'tasks',
+          values: {
+            title: 'Self assigned task',
+            description: 'Developers cannot assign themselves',
+            project_id: PROJECT_A,
+            assigned_developer_ids: [DEV_ID],
+            priority: 'HIGH',
+            estimated_hours: 1,
+          },
+        }),
+      }),
+    )
+    expect(selfAssignRes.status).toBe(403)
+    expect(rpc).not.toHaveBeenCalled()
+
+    const reassignRes = await patchRecord(
+      makeReq('http://localhost:3000/api/records', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          kind: 'tasks',
+          id: TASK_ID,
+          values: {
+            title: 'Reassign attempt',
+            description: 'Developers cannot reassign tasks',
+            project_id: PROJECT_A,
+            assigned_developer_ids: [OTHER_DEV_ID],
+            priority: 'HIGH',
+            estimated_hours: 1,
+          },
+        }),
+      }),
+    )
+    expect(reassignRes.status).toBe(403)
+    expect(rpc).not.toHaveBeenCalled()
 
     // 1. Create task in assigned project
     const createRes = await postRecord(
@@ -98,7 +141,6 @@ describe('Developer Full Project-Level Access & Admin Restrictions', () => {
             title: 'Implement OAuth callback',
             description: 'Add PKCE exchange handling and unit tests',
             project_id: PROJECT_A,
-            assigned_developer_ids: [DEV_ID],
             priority: 'HIGH',
             estimated_hours: 4,
           },
@@ -106,7 +148,12 @@ describe('Developer Full Project-Level Access & Admin Restrictions', () => {
       }),
     )
     expect(createRes.status).toBe(200)
-    expect(rpc).toHaveBeenCalledWith('create_task', expect.objectContaining({ p_payload: expect.objectContaining({ project_id: PROJECT_A }) }))
+    expect(rpc).toHaveBeenCalledWith(
+      'create_task',
+      expect.objectContaining({
+        p_payload: expect.objectContaining({ project_id: PROJECT_A, assigned_developer_ids: [] }),
+      }),
+    )
 
     // 2. Edit task in assigned project (project_id stripped so task cannot be moved)
     const editRes = await patchRecord(
@@ -119,7 +166,7 @@ describe('Developer Full Project-Level Access & Admin Restrictions', () => {
             title: 'Implement OAuth callback v2',
             description: 'Updated acceptance criteria and unit tests',
             project_id: PROJECT_A,
-            assigned_developer_ids: [DEV_ID],
+            assigned_developer_ids: [],
             priority: 'URGENT',
             status: 'SUBMITTED_FOR_REVIEW',
             estimated_hours: 5,
@@ -129,7 +176,8 @@ describe('Developer Full Project-Level Access & Admin Restrictions', () => {
     )
     expect(editRes.status).toBe(200)
     expect(updatedPayload).not.toHaveProperty('project_id')
-    expect(rpc).toHaveBeenCalledWith('update_task_assignments', { p_task_id: TASK_ID, p_developer_ids: [DEV_ID] })
+    // Developers never touch task assignments (Admin-only workflow).
+    expect(rpc).not.toHaveBeenCalledWith('update_task_assignments', expect.anything())
 
     // 3. Move task status across all developer working statuses
     for (const status of ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED']) {

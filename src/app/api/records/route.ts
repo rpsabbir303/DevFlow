@@ -4,6 +4,7 @@ import { currentUser } from '@/lib/auth'
 import { supabaseServer } from '@/lib/supabase/server'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
 import { schemas, type FormKind } from '@/lib/forms'
+import { isFinalTaskStatus } from '@/lib/project-assignments'
 
 const DEV_ALLOWED_TASK_STATUSES = new Set([
   'BACKLOG',
@@ -109,6 +110,14 @@ async function mutate(request: NextRequest, update: boolean) {
   }
 
   if (input.kind === 'tasks' && !update) {
+    // Task assignment is an Admin-only workflow (also enforced inside create_task()).
+    if (user.role !== 'ADMIN') {
+      const requested = Array.isArray(values.assigned_developer_ids) ? values.assigned_developer_ids : []
+      if (requested.length > 0) {
+        return NextResponse.json({ error: 'Only Admins can assign developers to tasks' }, { status: 403 })
+      }
+      values.assigned_developer_ids = []
+    }
     const { data, error } = await db.rpc('create_task', { p_payload: values })
     if (error) return NextResponse.json({ error: formatDatabaseError(error) }, { status: databaseErrorStatus(error) })
     return NextResponse.json({ id: data })
@@ -139,6 +148,7 @@ async function mutate(request: NextRequest, update: boolean) {
   }
 
   let taskAssignees: string[] | undefined
+  let existingTaskStatus: string | undefined
   if (input.kind === 'tasks') {
     const rawAssignees = values.assigned_developer_ids
     if (Array.isArray(rawAssignees)) {
@@ -169,8 +179,24 @@ async function mutate(request: NextRequest, update: boolean) {
     }
 
     if (!values.status) values.status = existing.status
+    existingTaskStatus = String(existing.status)
 
     if (user.role === 'DEVELOPER') {
+      // Developers can never change task assignees (Admin-only workflow).
+      if (taskAssignees && taskAssignees.length > 0) {
+        const { data: currentAssignments } = await db
+          .from('task_assignments')
+          .select('developer_id')
+          .eq('task_id', input.id!)
+        const current = new Set(((currentAssignments || []) as Array<{ developer_id: string }>).map(r => String(r.developer_id)))
+        const requested = new Set(taskAssignees)
+        const unchanged = current.size === requested.size && Array.from(requested).every(devId => current.has(devId))
+        if (!unchanged) {
+          return NextResponse.json({ error: 'Only Admins can assign or remove task assignees' }, { status: 403 })
+        }
+      }
+      taskAssignees = undefined
+
       if (values.project_id && values.project_id !== existing.project_id) {
         return NextResponse.json({ error: 'Developers cannot move tasks between projects' }, { status: 403 })
       }
@@ -194,7 +220,9 @@ async function mutate(request: NextRequest, update: boolean) {
     if (error) return NextResponse.json({ error: formatDatabaseError(error) }, { status: databaseErrorStatus(error) })
     if (!data) return NextResponse.json({ error: 'Record not found' }, { status: 404 })
 
-    if (input.kind === 'tasks' && taskAssignees !== undefined) {
+    // Assignees of approved/cancelled tasks are preserved history; skip reassignment for pure edits of those.
+    const historicalTask = isFinalTaskStatus(existingTaskStatus) && isFinalTaskStatus(values.status)
+    if (input.kind === 'tasks' && taskAssignees !== undefined && !historicalTask) {
       const { error: assignError } = await db.rpc('update_task_assignments', {
         p_task_id: input.id!,
         p_developer_ids: taskAssignees,

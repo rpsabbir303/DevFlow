@@ -48,6 +48,12 @@ export function flatten(collection: Collection, raw: Record<string, unknown>): E
     copy.client_name = nestedName(project?.clients)
     const assignments = raw.task_assignments as { developer_id?: unknown; profiles?: Record<string, unknown> }[] | null
     copy.assignee_name = assignments?.map(assignment => nestedName(assignment.profiles)).filter(Boolean).join(', ') || undefined
+    copy.assignees = (assignments || [])
+      .filter(assignment => assignment.developer_id)
+      .map(assignment => ({
+        id: String(assignment.developer_id),
+        name: nestedName(assignment.profiles) || 'Developer',
+      }))
     copy.assigned_developer_ids = assignments
       ?.map(assignment => (assignment.developer_id ? String(assignment.developer_id) : ''))
       .filter(Boolean) || []

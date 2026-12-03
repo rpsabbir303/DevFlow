@@ -294,14 +294,42 @@ export async function probeLiveRestAndStorage(cfg: EnvTargetConfig): Promise<Res
   // Confirm all required RPCs exist & trigger functions are NOT exposed
   const missingRpcs = DEVFLOW_RPCS.map(r => `/rpc/${r.name}`).filter(p => !exposedRpcs.includes(p))
   const hasCanAccessProject = exposedRpcs.includes('/rpc/can_access_project')
-  const leakedTriggerRpcs = [
+  const internalRpcs = [
     '/rpc/create_profile',
     '/rpc/protect_profile_sensitive_fields',
     '/rpc/sync_task_assignment_to_project_member',
+    '/rpc/apply_project_member_changes',
+    '/rpc/enforce_task_assignment_membership',
     '/rpc/set_updated_at',
     '/rpc/protect_vault_resource_immutable_fields',
     '/rpc/is_valid_aes_gcm_envelope',
-  ].filter(p => exposedRpcs.includes(p))
+  ]
+  // PostgREST may list a callable-signature helper in OpenAPI even when EXECUTE is revoked.
+  // For helpers with a safe no-op probe body, verify real execution is denied for anon AND
+  // service_role; everything else listed in OpenAPI is treated as leaked.
+  const NIL_UUID = '00000000-0000-0000-0000-000000000000'
+  const safeProbeBodies: Record<string, Record<string, unknown>> = {
+    '/rpc/apply_project_member_changes': { p_project_id: NIL_UUID, p_add: [], p_remove: [], p_release: false },
+  }
+  const leakedTriggerRpcs: string[] = []
+  for (const path of internalRpcs.filter(p => exposedRpcs.includes(p))) {
+    const body = safeProbeBodies[path]
+    if (!body) {
+      leakedTriggerRpcs.push(path)
+      continue
+    }
+    for (const key of [cfg.anonKey, cfg.serviceRoleKey]) {
+      const probe = await fetch(`${baseUrl}/rest/v1${path}`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (probe.ok) {
+        leakedTriggerRpcs.push(`${path}(executable)`)
+        break
+      }
+    }
+  }
 
   checks.push({
     name: 'rpc_surface',

@@ -96,7 +96,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'SELECT all assignments (writes occur inside create_task and update_task_assignments RPCs)',
-      developer: 'SELECT all task assignments within assigned projects via can_access_task() (writes via RPCs restricted to existing project_members)',
+      developer: 'SELECT all task assignments within assigned projects via can_access_task() (writes are ADMIN-only via update_task_assignments/create_task and require an existing project_members row, enforced by trigger)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -231,7 +231,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     anon: [],
     serviceRole: ['SELECT'],
     rls: {
-      admin: 'Full SELECT, INSERT, DELETE for project team membership across all projects',
+      admin: 'Full SELECT, INSERT, DELETE for project team membership across all projects (managed through set_project_members / set_developer_projects RPCs)',
       developer: 'SELECT all team members on assigned projects via can_access_project(project_id) (INSERT/DELETE remain Admin-only)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
@@ -306,6 +306,24 @@ export const DEVFLOW_RPCS: readonly RpcPermissionSpec[] = [
   {
     name: 'update_task_assignments',
     signature: 'public.update_task_assignments(uuid,uuid[])',
+    securityDefiner: true,
+    fixedSearchPath: 'public',
+    allowedCaller: 'ADMIN',
+    anonCanExecute: false,
+    authenticatedCanExecute: true,
+  },
+  {
+    name: 'set_project_members',
+    signature: 'public.set_project_members(uuid,uuid[],boolean)',
+    securityDefiner: true,
+    fixedSearchPath: 'public',
+    allowedCaller: 'ADMIN',
+    anonCanExecute: false,
+    authenticatedCanExecute: true,
+  },
+  {
+    name: 'set_developer_projects',
+    signature: 'public.set_developer_projects(uuid,uuid[],boolean)',
     securityDefiner: true,
     fixedSearchPath: 'public',
     allowedCaller: 'ADMIN',

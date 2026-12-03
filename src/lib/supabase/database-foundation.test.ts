@@ -355,6 +355,8 @@ describe('standardized error propagation across repository, auth, and API routes
     mocks.supabaseServer.mockResolvedValue({
       from: (table: string) => ({
         select: () => ({
+          // project_members lookup used for project-scoped assignee choices
+          limit: async () => ({ data: [], error: null }),
           range: () => ({
             order: () => {
               const run = async () =>

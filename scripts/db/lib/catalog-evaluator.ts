@@ -222,7 +222,11 @@ export function evaluateCatalogSnapshot(
     const fn = fnMap.get(rpc.name)
     const hasSearchPath = Boolean(fn?.config?.some(c => norm(c) === 'search_path=public'))
     const mig: CatalogCheck['migration'] =
-      rpc.name === 'update_task_assignments' || rpc.name === 'developer_update_task_status' ? '60000' : '51500'
+      rpc.name === 'update_task_assignments' || rpc.name === 'developer_update_task_status'
+        ? '60000'
+        : rpc.name === 'set_project_members' || rpc.name === 'set_developer_projects'
+          ? 'SECURITY'
+          : '51500'
     add(
       mig,
       `function:${rpc.name}`,
@@ -315,6 +319,44 @@ export function evaluateCatalogSnapshot(
   add('80000', 'trigger:task_assignments_sync_project_member',
     triggerSet.has('public.task_assignments.trg_task_assignments_sync_project_member'),
     'Task assignment -> project_members sync trigger')
+
+  // Admin project/task assignment workflow (migration 20261203173500)
+  const enforceMembership = fnMap.get('enforce_task_assignment_membership')
+  add(
+    'SECURITY',
+    'function:enforce_task_assignment_membership()',
+    Boolean(
+      enforceMembership &&
+        enforceMembership.security_definer &&
+        enforceMembership.config?.some(c => norm(c) === 'search_path=public') &&
+        !enforceMembership.anon_can_execute &&
+        !enforceMembership.authenticated_can_execute,
+    ),
+    enforceMembership
+      ? 'SECURITY DEFINER + search_path=public + revoked execute'
+      : 'Missing enforce_task_assignment_membership()',
+  )
+  const applyMembers = fnMap.get('apply_project_member_changes')
+  add(
+    'SECURITY',
+    'function:apply_project_member_changes()',
+    Boolean(
+      applyMembers &&
+        applyMembers.security_definer &&
+        applyMembers.config?.some(c => norm(c) === 'search_path=public') &&
+        !applyMembers.anon_can_execute &&
+        !applyMembers.authenticated_can_execute,
+    ),
+    applyMembers
+      ? 'Internal helper: SECURITY DEFINER + search_path=public + not executable by anon/authenticated'
+      : 'Missing apply_project_member_changes()',
+  )
+  add(
+    'SECURITY',
+    'trigger:task_assignments_require_membership',
+    triggerSet.has('public.task_assignments.trg_a_task_assignments_require_membership'),
+    'BEFORE INSERT project membership invariant on task_assignments',
+  )
 
   for (const [tbl, prefix] of [
     ['project_credentials', 'project_credentials'],

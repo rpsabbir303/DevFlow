@@ -7,6 +7,9 @@ import { isDemoMode } from '@/lib/config'
 import { formatDisplayDate } from '@/lib/dates'
 import type { Entity } from '@/types/models'
 import { titleCase } from '@/config/pages'
+import { taskAssigneesOf } from '@/lib/project-assignments'
+import { AssigneeAvatars } from '@/components/assignee-avatars'
+import { TaskAssigneesManager } from '@/components/task-assignees-manager'
 
 const states = ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED', 'CANCELLED'] as const
 const developerEditableStates = new Set<string>(['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED'])
@@ -99,6 +102,7 @@ export function TaskBoard({
               {columnRows.map(row => {
                 const projectName = row.project_name ? String(row.project_name) : 'No project'
                 const assigneeName = row.assignee_name ? String(row.assignee_name) : ''
+                const assignees = taskAssigneesOf(row as { assignees?: unknown })
                 const deadline = formatDisplayDate(row.deadline)
                 const isBusy = busyId === row.id
                 const rowEditable = role === 'ADMIN' || developerEditableStates.has(String(row.status || status))
@@ -118,11 +122,16 @@ export function TaskBoard({
                     </Link>
                     <p className="muted mt-1 text-xs">{projectName}</p>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className={assigneeName ? 'text-indigo-600' : 'muted'}>
-                        {assigneeName || 'Unassigned'}
-                      </span>
+                      <AssigneeAvatars
+                        assignees={assignees.length > 0 ? assignees : assigneeName ? [{ id: `${row.id}-name`, name: assigneeName }] : []}
+                      />
                       {deadline && <span className="muted">Due {deadline}</span>}
                     </div>
+                    {role === 'ADMIN' && (
+                      <div className="mt-2">
+                        <TaskAssigneesManager taskId={row.id} taskTitle={String(row.title || 'task')} compact label="Assign" />
+                      </div>
+                    )}
                     {rowEditable && (
                       <div className="mt-3">
                         <label className="sr-only" htmlFor={`board-status-${row.id}`}>

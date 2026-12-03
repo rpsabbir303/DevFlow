@@ -105,6 +105,28 @@ function buildPassingCatalogSnapshot(): CatalogInspectionPayload {
       definition: 'INSERT INTO public.project_members ...',
     },
     {
+      name: 'enforce_task_assignment_membership',
+      identity_args: '',
+      security_definer: true,
+      config: ['search_path=public'],
+      uses_default_acl: false,
+      anon_can_execute: false,
+      authenticated_can_execute: false,
+      service_role_can_execute: false,
+      definition: 'SELECT 1 FROM public.project_members pm ... RAISE EXCEPTION',
+    },
+    {
+      name: 'apply_project_member_changes',
+      identity_args: '',
+      security_definer: true,
+      config: ['search_path=public'],
+      uses_default_acl: false,
+      anon_can_execute: false,
+      authenticated_can_execute: false,
+      service_role_can_execute: false,
+      definition: 'INSERT INTO public.project_members ... DELETE FROM public.project_members ...',
+    },
+    {
       name: 'set_updated_at',
       identity_args: '',
       security_definer: false,
@@ -176,6 +198,7 @@ function buildPassingCatalogSnapshot(): CatalogInspectionPayload {
       { schema_name: 'auth', table_name: 'users', trigger_name: 'on_auth_user_created', enabled: 'O', definition: 'AFTER INSERT' },
       { schema_name: 'public', table_name: 'profiles', trigger_name: 'profiles_audit_log', enabled: 'O', definition: 'AFTER UPDATE' },
       { schema_name: 'public', table_name: 'task_assignments', trigger_name: 'trg_task_assignments_sync_project_member', enabled: 'O', definition: 'AFTER INSERT' },
+      { schema_name: 'public', table_name: 'task_assignments', trigger_name: 'trg_a_task_assignments_require_membership', enabled: 'O', definition: 'BEFORE INSERT' },
       { schema_name: 'public', table_name: 'project_credentials', trigger_name: 'trg_a_project_credentials_protect', enabled: 'O', definition: 'BEFORE INSERT OR UPDATE' },
       { schema_name: 'public', table_name: 'project_credentials', trigger_name: 'trg_z_project_credentials_set_updated_at', enabled: 'O', definition: 'BEFORE UPDATE' },
       { schema_name: 'public', table_name: 'project_environment_variables', trigger_name: 'trg_a_project_env_vars_protect', enabled: 'O', definition: 'BEFORE INSERT OR UPDATE' },
@@ -200,6 +223,7 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
       '20261203080000_project_vault_system.sql',
       '20261203080100_reconcile_pg17_maintain_and_vault_delete_policy.sql',
       '20261203161927_developer_full_project_access.sql',
+      '20261203173500_admin_project_task_assignment_workflow.sql',
     ])
     expect(res.findings).toEqual([])
     expect(res.hasErrors).toBe(false)

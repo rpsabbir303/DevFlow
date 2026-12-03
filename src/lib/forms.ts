@@ -131,7 +131,7 @@ export const fields: Record<FormKind, FieldSpec[]> = {
     { name: 'title', label: 'Task title', required: true },
     { name: 'description', label: 'Description', type: 'textarea', required: true },
     { name: 'project_id', label: 'Project', type: 'select', required: true },
-    { name: 'assigned_developer_ids', label: 'Assigned developers', type: 'multi-select' },
+    { name: 'assigned_developer_ids', label: 'Assignees', type: 'multi-select' },
     { name: 'priority', label: 'Priority', options: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] },
     { name: 'status', label: 'Status', options: ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED', 'CANCELLED'], editOnly: true },
     { name: 'start_date', label: 'Start date', type: 'date' },
