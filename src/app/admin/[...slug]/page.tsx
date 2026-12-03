@@ -24,7 +24,8 @@ import { ArchiveProject } from '@/components/archive-project'
 import { Suspense } from 'react'
 import { DeveloperInvite } from '@/components/developer-invite'
 import { DeveloperInvitationActions } from '@/components/developer-invitation-actions'
-import { DevelopersTable, developerStatusBadgeClass, developerStatusLabel, type DeveloperListItem } from '@/components/developers-table'
+import { DevelopersTable, type DeveloperListItem } from '@/components/developers-table'
+import { developerStatusBadgeClass, developerStatusLabel } from '@/lib/developer-status'
 import { DeveloperProfileEditor } from '@/components/developer-profile-editor'
 import {
   resolveEffectiveDeveloperStatus,

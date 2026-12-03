@@ -3,6 +3,11 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { DeveloperLifecycleStatus } from '@/lib/invitations'
 import { formatDisplayDate } from '@/lib/dates'
+import {
+  DEVELOPER_STATUS_OPTIONS,
+  developerStatusBadgeClass,
+  developerStatusLabel,
+} from '@/lib/developer-status'
 import { DeveloperInvitationActions } from './developer-invitation-actions'
 
 export interface DeveloperListItem {
@@ -15,38 +20,6 @@ export interface DeveloperListItem {
   expires_at: string | null
   accepted_at: string | null
   last_sign_in_at: string | null
-}
-
-const STATUS_OPTIONS: DeveloperLifecycleStatus[] = ['PENDING', 'ACTIVE', 'EXPIRED', 'CANCELLED', 'INACTIVE']
-
-export function developerStatusBadgeClass(status: DeveloperLifecycleStatus): string {
-  switch (status) {
-    case 'ACTIVE':
-      return '!bg-emerald-50 !text-emerald-700'
-    case 'PENDING':
-      return '!bg-amber-50 !text-amber-800'
-    case 'EXPIRED':
-      return '!bg-orange-50 !text-orange-800'
-    case 'CANCELLED':
-      return '!bg-slate-100 !text-slate-600'
-    case 'INACTIVE':
-      return '!bg-rose-50 !text-rose-700'
-  }
-}
-
-export function developerStatusLabel(status: DeveloperLifecycleStatus): string {
-  switch (status) {
-    case 'ACTIVE':
-      return 'Active'
-    case 'PENDING':
-      return 'Pending'
-    case 'EXPIRED':
-      return 'Expired'
-    case 'CANCELLED':
-      return 'Cancelled'
-    case 'INACTIVE':
-      return 'Inactive'
-  }
 }
 
 function formatDateCell(value: string | null): string {
@@ -89,7 +62,7 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
           onChange={event => setStatusFilter(event.target.value)}
         >
           <option value="">All statuses</option>
-          {STATUS_OPTIONS.map(option => (
+          {DEVELOPER_STATUS_OPTIONS.map(option => (
             <option key={option} value={option}>
               {developerStatusLabel(option)}
             </option>
