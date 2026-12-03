@@ -15,6 +15,14 @@ const adminStatuses = [
   'CANCELLED',
 ] as const
 
+const developerStatuses = [
+  'BACKLOG',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'SUBMITTED_FOR_REVIEW',
+  'REVISION_REQUIRED',
+] as const
+
 export function TaskStatusControl({
   id,
   status,
@@ -49,20 +57,15 @@ export function TaskStatusControl({
     }
   }
 
-  if (role === 'DEVELOPER') {
-    const canStart = current === 'ASSIGNED' || current === 'REVISION_REQUIRED'
-    if (!canStart) return null
+  if (role === 'DEVELOPER' && (current === 'APPROVED' || current === 'CANCELLED')) {
     return (
-      <button
-        type="button"
-        disabled={busy || demo}
-        onClick={() => void updateStatus('IN_PROGRESS')}
-        className="btn btn-primary disabled:opacity-50"
-      >
-        {busy ? 'Starting...' : 'Start task (In Progress)'}
-      </button>
+      <span className="badge self-center" title="Verified or closed tasks are managed by an Admin">
+        {titleCase(current)}
+      </span>
     )
   }
+
+  const options = role === 'ADMIN' ? adminStatuses : developerStatuses
 
   return (
     <div className="flex items-center gap-2">
@@ -76,7 +79,7 @@ export function TaskStatusControl({
         value={current}
         onChange={e => void updateStatus(e.target.value)}
       >
-        {adminStatuses.map(item => (
+        {options.map(item => (
           <option key={item} value={item}>
             {titleCase(item)}
           </option>

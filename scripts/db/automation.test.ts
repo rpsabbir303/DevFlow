@@ -169,7 +169,7 @@ function buildPassingCatalogSnapshot(): CatalogInspectionPayload {
     storage_policies: [
       { table_name: 'objects', policy_name: 'project_vault_files_select', command: 'SELECT', roles: ['authenticated'], using_expression: 'can_access_project(...)', check_expression: null },
       { table_name: 'objects', policy_name: 'project_vault_files_insert', command: 'INSERT', roles: ['authenticated'], using_expression: null, check_expression: 'can_access_project(...)' },
-      { table_name: 'objects', policy_name: 'project_vault_files_delete', command: 'DELETE', roles: ['authenticated'], using_expression: '(is_active() AND (is_admin() OR (can_access_project(...) AND (EXISTS (SELECT 1 FROM project_documents d WHERE (d.uploaded_by = auth.uid()))))))', check_expression: null },
+      { table_name: 'objects', policy_name: 'project_vault_files_delete', command: 'DELETE', roles: ['authenticated'], using_expression: '(is_active() AND (is_admin() OR (can_access_project(...) AND (EXISTS (SELECT 1 FROM project_documents d WHERE (d.storage_path = objects.name))))))', check_expression: null },
     ],
     functions,
     triggers: [
@@ -199,6 +199,7 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
       '20261203070000_developer_invitations_lifecycle.sql',
       '20261203080000_project_vault_system.sql',
       '20261203080100_reconcile_pg17_maintain_and_vault_delete_policy.sql',
+      '20261203161927_developer_full_project_access.sql',
     ])
     expect(res.findings).toEqual([])
     expect(res.hasErrors).toBe(false)

@@ -92,20 +92,26 @@ export const adminPages: Record<string, PageSpec> = {
 }
 
 export const developerPages: Record<string, PageSpec> = {
-  dashboard: { title: 'My overview', description: 'Your tasks, deadlines, and recent work.' },
+  dashboard: { title: 'My overview', description: 'Your assigned projects, tasks, deadlines, and recent work.' },
   projects: {
     title: 'My projects',
-    description: 'Projects assigned to you and their Project Vault resources.',
+    description: 'Open your assigned projects to manage tasks, team, files, vault, reports, and activity.',
     collection: 'projects',
-    columns: ['name', 'code', 'client_name', 'type', 'status'],
+    columns: ['name', 'code', 'client_name', 'type', 'status', 'progress'],
     statuses: ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED'],
   },
   'my-tasks': {
-    title: 'My tasks',
-    description: 'Work assigned to you.',
+    title: 'Project tasks',
+    description: 'Create, edit, and track tasks across your assigned projects.',
     collection: 'tasks',
-    columns: ['id', 'title', 'project_name', 'priority', 'status', 'deadline'],
-    statuses: ['ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED'],
+    columns: ['id', 'title', 'project_name', 'assignee_name', 'priority', 'status', 'deadline'],
+    create: true,
+    statuses: ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED'],
+  },
+  'task-board': {
+    title: 'Task board',
+    description: 'Track and move tasks across your assigned projects.',
+    collection: 'tasks',
   },
   'submit-work': { title: 'Submit work', description: 'Send assigned work for review.' },
   'add-completed-work': { title: 'Add completed work', description: 'Report work without a prior assignment.' },

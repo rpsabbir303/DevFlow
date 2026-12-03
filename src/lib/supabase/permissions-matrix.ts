@@ -52,7 +52,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     protectedColumns: ['id', 'email', 'role', 'created_at'],
     rls: {
       admin: 'Read all profiles; update DEVELOPER profiles or own active profile (cannot change role or deactivate ADMIN)',
-      developer: 'Read own profile; active developers can update own full_name/phone/job_title/skills/avatar_path only (trigger blocks role/status/joined_on)',
+      developer: 'Read own profile and teammates/actors on assigned projects via can_view_project_profile(); active developers can update own full_name/phone/job_title/skills/avatar_path only (trigger blocks role/status/joined_on)',
       inactiveAndAnon: 'Inactive users can only read own profile; anon has zero access',
     },
   },
@@ -63,7 +63,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE (archiving uses status = ARCHIVED; no DELETE)',
-      developer: 'SELECT only for clients linked to an assigned task (requires is_active())',
+      developer: 'SELECT only for clients linked to an assigned project via can_access_project() (requires is_active())',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -74,7 +74,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE (no DELETE)',
-      developer: 'SELECT only for projects with a task assigned to the developer (requires is_active())',
+      developer: 'SELECT and non-admin field UPDATE on assigned projects via can_access_project() (trigger blocks client_id/code/CANCELLED changes; INSERT/archive/DELETE remain Admin-only)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -85,7 +85,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'SELECT and UPDATE (INSERT is revoked; creation must go through create_task RPC)',
-      developer: 'SELECT assigned tasks; status IN_PROGRESS transition only via developer_update_task_status RPC (requires is_active())',
+      developer: 'SELECT and working-field/status UPDATE on assigned projects via can_access_project() (trigger blocks project_id/APPROVED/CANCELLED changes; creation uses create_task RPC)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -96,7 +96,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'SELECT all assignments (writes occur inside create_task and update_task_assignments RPCs)',
-      developer: 'SELECT own assignments only (requires is_active())',
+      developer: 'SELECT all task assignments within assigned projects via can_access_task() (writes via RPCs restricted to existing project_members)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -108,7 +108,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     requiredFkHints: ['profiles!submissions_developer_id_fkey'],
     rls: {
       admin: 'SELECT and UPDATE review decision/feedback/reviewer fields',
-      developer: 'SELECT own rows; INSERT own PENDING_VERIFICATION rows for assigned tasks with null review fields',
+      developer: 'SELECT own rows and submissions on assigned projects via can_access_task(); INSERT own PENDING_VERIFICATION rows for tasks in assigned projects with null review fields',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -120,7 +120,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     requiredFkHints: ['profiles!completed_work_developer_id_fkey'],
     rls: {
       admin: 'SELECT and UPDATE review decision/feedback/reviewer fields',
-      developer: 'SELECT own rows; INSERT own PENDING_VERIFICATION rows with null review fields',
+      developer: 'SELECT own rows and work on assigned projects via can_access_project(); INSERT own PENDING_VERIFICATION rows for assigned projects with null review fields',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -131,7 +131,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'SELECT all time entries (immutable: no UPDATE/DELETE)',
-      developer: 'SELECT own entries; INSERT manual entries for assigned tasks (timer entries use timer_action RPC)',
+      developer: 'SELECT own entries and entries on assigned projects via can_access_task(); INSERT manual entries for tasks in assigned projects (timer entries use timer_action RPC)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -210,7 +210,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'SELECT and DELETE all attachment metadata',
-      developer: 'SELECT own uploaded attachments; INSERT/DELETE own PENDING_VERIFICATION evidence under <uid>/ prefix',
+      developer: 'SELECT own attachments and evidence on assigned projects; INSERT/DELETE own PENDING_VERIFICATION evidence under <uid>/ prefix',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -232,7 +232,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, DELETE for project team membership across all projects',
-      developer: 'SELECT own project memberships (requires is_active())',
+      developer: 'SELECT all team members on assigned projects via can_access_project(project_id) (INSERT/DELETE remain Admin-only)',
       inactiveAndAnon: 'Blocked by is_active() and zero anon grants',
     },
   },
@@ -243,7 +243,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE, DELETE across all projects (secrets AES-256-GCM encrypted at rest)',
-      developer: 'SELECT, INSERT, UPDATE on assigned projects via can_access_project(project_id); DELETE own created rows only',
+      developer: 'Full SELECT, INSERT, UPDATE, DELETE on assigned projects via can_access_project(project_id)',
       inactiveAndAnon: 'Blocked by can_access_project() and zero anon grants',
     },
   },
@@ -254,7 +254,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE, DELETE across all projects (secret values AES-256-GCM encrypted)',
-      developer: 'SELECT, INSERT, UPDATE on assigned projects via can_access_project(project_id); DELETE own created rows only; production secrets restricted in API',
+      developer: 'Full SELECT, INSERT, UPDATE, DELETE on assigned projects across all environments via can_access_project(project_id)',
       inactiveAndAnon: 'Blocked by can_access_project() and zero anon grants',
     },
   },
@@ -265,7 +265,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE, DELETE across all projects',
-      developer: 'SELECT, INSERT, UPDATE on assigned projects via can_access_project(project_id); DELETE own uploaded rows only',
+      developer: 'Full SELECT, INSERT, UPDATE, DELETE on assigned projects via can_access_project(project_id)',
       inactiveAndAnon: 'Blocked by can_access_project() and zero anon grants',
     },
   },
@@ -276,7 +276,7 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
     serviceRole: ['SELECT'],
     rls: {
       admin: 'Full SELECT, INSERT, UPDATE, DELETE across all projects',
-      developer: 'SELECT, INSERT, UPDATE on assigned projects via can_access_project(project_id); DELETE own created rows only',
+      developer: 'Full SELECT, INSERT, UPDATE, DELETE on assigned projects via can_access_project(project_id)',
       inactiveAndAnon: 'Blocked by can_access_project() and zero anon grants',
     },
   },

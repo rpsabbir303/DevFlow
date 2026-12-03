@@ -16,6 +16,14 @@ const schema = z.object({
   ]),
 })
 
+const DEV_ALLOWED_STATUSES = new Set([
+  'BACKLOG',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'SUBMITTED_FOR_REVIEW',
+  'REVISION_REQUIRED',
+])
+
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser()
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 })
@@ -37,8 +45,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Invalid task status' }, { status: 400 })
   }
 
-  if (user.role === 'DEVELOPER' && parsed.data.status !== 'IN_PROGRESS') {
-    return NextResponse.json({ error: 'Developers can only start assigned tasks as IN_PROGRESS.' }, { status: 403 })
+  if (user.role === 'DEVELOPER' && !DEV_ALLOWED_STATUSES.has(parsed.data.status)) {
+    return NextResponse.json({ error: 'Only Admins can approve or cancel tasks.' }, { status: 403 })
   }
 
   const db = await supabaseServer()

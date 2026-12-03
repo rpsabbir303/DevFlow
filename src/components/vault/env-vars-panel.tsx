@@ -341,7 +341,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={isSecret} onChange={e => setIsSecret(e.target.checked)} />
-            Encrypt as secret (masked by default; Production secrets require Admin access)
+            Encrypt as secret (masked by default; encrypted at rest with AES-256-GCM)
           </label>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={resetForm} className="btn btn-secondary">
@@ -420,7 +420,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
       ) : (
         <div className="space-y-4">
           {grouped.map(([envName, items]) => {
-            const canExportEnv = userRole === 'ADMIN' || !isProductionEnvironment(envName)
+            const canExportEnv = true
             return (
               <div key={envName} className="card overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
@@ -428,7 +428,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                     <h3 className="font-bold text-slate-900">{envName}</h3>
                     <span className="badge">{items.length}</span>
                     {isProductionEnvironment(envName) && (
-                      <span className="badge !bg-rose-50 !text-rose-700">Protected</span>
+                      <span className="badge !bg-amber-50 !text-amber-700">Production</span>
                     )}
                   </div>
                   {canExportEnv && (
@@ -466,11 +466,8 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                       {items.map(item => {
                         const revealed = revealedValues[item.id]
                         const displayVal = item.is_secret ? revealed ?? MASKED_SECRET_VALUE : item.value
-                        const canDelete =
-                          (userRole === 'ADMIN' || item.created_by === userId) &&
-                          (!item.is_secret || userRole === 'ADMIN' || !isProductionEnvironment(item.environment))
-                        const canEdit =
-                          !item.is_secret || userRole === 'ADMIN' || !isProductionEnvironment(item.environment)
+                        const canDelete = Boolean(userRole && userId)
+                        const canEdit = Boolean(userRole && userId)
 
                         return (
                           <tr key={item.id} className="hover:bg-slate-50/70">

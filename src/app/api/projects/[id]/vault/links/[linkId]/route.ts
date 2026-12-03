@@ -104,9 +104,6 @@ export async function DELETE(
   if (!existing) {
     return NextResponse.json({ error: 'Link not found.' }, { status: 404 })
   }
-  if (user.role !== 'ADMIN' && existing.created_by !== user.id) {
-    return NextResponse.json({ error: 'Only an Admin or the creator can delete this link.' }, { status: 403 })
-  }
 
   const { error: deleteError } = await db
     .from('project_links')

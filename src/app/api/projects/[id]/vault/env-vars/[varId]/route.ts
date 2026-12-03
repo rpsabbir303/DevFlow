@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
-  isProductionEnvironment,
   MASKED_SECRET_VALUE,
   normalizeEnvironmentName,
 } from '@/lib/vault/constants'
@@ -71,17 +70,6 @@ export async function PATCH(
     return NextResponse.json(
       { error: `"${nextKey}" cannot be exposed as a NEXT_PUBLIC_ variable.` },
       { status: 400 },
-    )
-  }
-
-  const touchesProdSecret =
-    (existing.is_secret && isProductionEnvironment(String(existing.environment))) ||
-    (nextIsSecret && isProductionEnvironment(nextEnv))
-
-  if (touchesProdSecret && user.role !== 'ADMIN') {
-    return NextResponse.json(
-      { error: 'Only Administrators can modify Production secret variables.' },
-      { status: 403 },
     )
   }
 
@@ -160,7 +148,7 @@ export async function PATCH(
       variable: {
         ...updated,
         value: updated.is_secret ? MASKED_SECRET_VALUE : String(updated.plain_value ?? ''),
-        can_reveal: !updated.is_secret || user.role === 'ADMIN' || !isProductionEnvironment(String(updated.environment)),
+        can_reveal: true,
       },
     },
     { headers: { 'Cache-Control': 'private, no-store' } },
@@ -192,12 +180,6 @@ export async function DELETE(
   }
   if (!existing) {
     return NextResponse.json({ error: 'Environment variable not found.' }, { status: 404 })
-  }
-  if (existing.is_secret && isProductionEnvironment(String(existing.environment)) && user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Only Administrators can delete Production secret variables.' }, { status: 403 })
-  }
-  if (user.role !== 'ADMIN' && existing.created_by !== user.id) {
-    return NextResponse.json({ error: 'Only an Admin or the creator can delete this variable.' }, { status: 403 })
   }
 
   const { error: deleteError } = await db

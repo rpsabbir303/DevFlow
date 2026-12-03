@@ -216,7 +216,7 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
               </div>
               <ul className="divide-y divide-slate-100">
                 {items.map(item => {
-                  const canDelete = userRole === 'ADMIN' || item.created_by === userId
+                  const canDelete = Boolean(userRole && userId)
                   return (
                     <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70">
                       <div className="min-w-0">

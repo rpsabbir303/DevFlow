@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { isProductionEnvironment, normalizeEnvironmentName } from '@/lib/vault/constants'
+import { normalizeEnvironmentName } from '@/lib/vault/constants'
 import { decryptString, VaultDecryptionError, VaultEncryptionConfigError } from '@/lib/vault/crypto'
 import { serializeEnvFile } from '@/lib/vault/env-file'
 import { authorizeProjectVault, recordVaultActivity } from '@/lib/vault/server'
@@ -18,13 +18,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const environment = normalizeEnvironmentName(envParam)
   const includeSecrets = request.nextUrl.searchParams.get('includeSecrets') !== 'false'
   const { db, user, project } = auth.ctx
-
-  if (includeSecrets && isProductionEnvironment(environment) && user.role !== 'ADMIN') {
-    return NextResponse.json(
-      { error: 'Only Administrators can export Production secret variables.' },
-      { status: 403 },
-    )
-  }
 
   const { data, error } = await db
     .from('project_environment_variables')

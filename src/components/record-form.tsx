@@ -8,9 +8,24 @@ import { dhakaToday } from '@/lib/dates'
 import { fields, schemas, type FormKind } from '@/lib/forms'
 import { titleCase } from '@/config/pages'
 
-type Choice = { id: string; label: string; client_id?: string; status?: string }
-type Props = { kind: FormKind; initial?: Record<string, unknown>; id?: string; choices?: Record<string, Choice[]> }
+type Choice = {
+  id: string
+  label: string
+  client_id?: string
+  project_id?: string
+  project_ids?: string[]
+  status?: string
+}
+type Props = {
+  kind: FormKind
+  initial?: Record<string, unknown>
+  id?: string
+  choices?: Record<string, Choice[]>
+  role?: 'ADMIN' | 'DEVELOPER'
+  redirectTo?: string
+}
 const emptyChoices: Record<string, Choice[]> = {}
+const DEV_TASK_STATUSES = ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED']
 
 const formResolver = (kind: FormKind): Resolver<Record<string, unknown>> => async values => {
   const parsed = schemas[kind].safeParse(values)
@@ -32,7 +47,7 @@ function sanitizeInitial(initial?: Record<string, unknown>): Record<string, unkn
   return out
 }
 
-export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props) {
+export function RecordForm({ kind, initial, id, choices = emptyChoices, role = 'ADMIN', redirectTo }: Props) {
   const demo = isDemoMode()
   const router = useRouter()
   const hasProvidedChoices = Object.keys(choices).length > 0
@@ -52,7 +67,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
         priority: 'MEDIUM',
         work_date: dhakaToday(),
       },
-    [initial, kind]
+    [initial, kind],
   )
 
   const {
@@ -150,16 +165,20 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
 
       if (kind === 'time_entries' && !id) {
         reset(sanitizedDefaultValues)
+      } else if (redirectTo) {
+        router.push(redirectTo)
       } else if (kind === 'submissions') {
         router.push(`/developer/my-submissions/${result.id}`)
       } else if (kind === 'completed_work') {
         router.push(`/developer/my-submissions/work_${result.id}`)
+      } else if (kind === 'time_entries') {
+        router.push('/developer/time-tracking')
+      } else if (role === 'DEVELOPER' && kind === 'tasks') {
+        router.push(`/developer/my-tasks/${result.id}`)
+      } else if (role === 'DEVELOPER' && kind === 'projects') {
+        router.push(`/developer/projects/${result.id}`)
       } else {
-        router.push(
-          kind === 'time_entries'
-            ? '/developer/time-tracking'
-            : `/admin/${kind}`
-        )
+        router.push(`/admin/${kind}`)
       }
       router.refresh()
     } catch (err) {
@@ -195,12 +214,45 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
             if (kind === 'completed_work' && field.name === 'project_id' && selectedClientId) {
               selectChoices = selectChoices.filter(choice => !choice.client_id || choice.client_id === String(selectedClientId))
             }
+            if (role === 'DEVELOPER' && kind === 'tasks' && field.name === 'assigned_developer_ids' && selectedProjectId) {
+              selectChoices = selectChoices.filter(
+                choice => !choice.project_ids || choice.project_ids.includes(String(selectedProjectId)),
+              )
+            }
+
+            // Developer field-level locks for Admin-owned identity fields (enforced server-side + DB trigger)
+            const isLockedText = role === 'DEVELOPER' && kind === 'projects' && Boolean(id) && field.name === 'code'
+            const isLockedSelect =
+              role === 'DEVELOPER' &&
+              Boolean(id) &&
+              ((kind === 'projects' && field.name === 'client_id') || (kind === 'tasks' && field.name === 'project_id'))
+
+            if (isLockedSelect) {
+              const currentId = String(sanitizedDefaultValues[field.name] || '')
+              selectChoices = selectChoices.filter(choice => choice.id === currentId)
+            }
+
+            let optionList = field.options
+            if (optionList && role === 'DEVELOPER' && kind === 'projects' && field.name === 'status') {
+              optionList = optionList.filter(o => o !== 'CANCELLED')
+            }
+            if (optionList && role === 'DEVELOPER' && kind === 'tasks' && field.name === 'status') {
+              const initialStatus = String(sanitizedDefaultValues.status || '')
+              if (initialStatus === 'APPROVED' || initialStatus === 'CANCELLED') {
+                optionList = [initialStatus]
+              } else {
+                optionList = DEV_TASK_STATUSES
+              }
+            }
 
             return (
               <div key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
                 <label className="label" htmlFor={field.name}>
                   {field.label}
                   {field.required ? ' *' : ''}
+                  {(isLockedText || isLockedSelect) && (
+                    <span className="ml-1.5 text-[11px] font-normal text-slate-400">(Managed by Admin)</span>
+                  )}
                 </label>
                 {field.type === 'multi-select' ? (
                   <select
@@ -220,27 +272,29 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
                 ) : isForeignSelect ? (
                   <select
                     id={field.name}
-                    className="input"
+                    className={`input ${isLockedSelect ? 'bg-slate-50 text-slate-500' : ''}`}
                     required={field.required}
                     disabled={choicesLoading}
                     aria-invalid={Boolean(fieldError)}
                     aria-describedby={fieldError ? errorId : undefined}
                     {...register(field.name)}
                   >
-                    <option value="">
-                      {choicesLoading
-                        ? `Loading ${field.label.toLowerCase()}...`
-                        : selectChoices.length === 0
-                          ? `No ${field.label.toLowerCase()} available`
-                          : `Select ${field.label.toLowerCase()}`}
-                    </option>
+                    {!isLockedSelect && (
+                      <option value="">
+                        {choicesLoading
+                          ? `Loading ${field.label.toLowerCase()}...`
+                          : selectChoices.length === 0
+                            ? `No ${field.label.toLowerCase()} available`
+                            : `Select ${field.label.toLowerCase()}`}
+                      </option>
+                    )}
                     {selectChoices.map(choice => (
                       <option key={choice.id} value={choice.id}>
                         {choice.label}
                       </option>
                     ))}
                   </select>
-                ) : field.options ? (
+                ) : optionList ? (
                   <select
                     id={field.name}
                     className="input"
@@ -248,7 +302,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
                     aria-describedby={fieldError ? errorId : undefined}
                     {...register(field.name)}
                   >
-                    {field.options.map(option => (
+                    {optionList.map(option => (
                       <option key={option} value={option}>
                         {titleCase(option)}
                       </option>
@@ -265,12 +319,13 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices }: Props)
                 ) : (
                   <input
                     id={field.name}
-                    className="input"
+                    className={`input ${isLockedText ? 'bg-slate-50 text-slate-500' : ''}`}
                     type={field.type || 'text'}
                     placeholder={field.placeholder}
                     min={field.min}
                     max={field.max}
                     step={field.type === 'number' ? '0.01' : undefined}
+                    readOnly={isLockedText}
                     required={field.required}
                     aria-invalid={Boolean(fieldError)}
                     aria-describedby={fieldError ? errorId : undefined}

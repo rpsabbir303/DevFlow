@@ -387,7 +387,7 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
         <div className="grid gap-4">
           {filtered.map(item => {
             const revealed = revealedMap[item.id]
-            const canDelete = userRole === 'ADMIN' || item.created_by === userId
+            const canDelete = Boolean(userRole && userId)
             return (
               <div key={item.id} className="card p-5 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">

@@ -5,6 +5,14 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
 import { schemas, type FormKind } from '@/lib/forms'
 
+const DEV_ALLOWED_TASK_STATUSES = new Set([
+  'BACKLOG',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'SUBMITTED_FOR_REVIEW',
+  'REVISION_REQUIRED',
+])
+
 function parseDhakaInputTimestamp(raw: string): Date {
   const trimmed = raw.trim()
   const hasOffset = /(Z|[+-]\d{2}:\d{2})$/i.test(trimmed)
@@ -40,20 +48,26 @@ async function mutate(request: NextRequest, update: boolean) {
     return NextResponse.json({ error: 'Unsupported record type' }, { status: 400 })
   }
 
-  const adminKinds = ['clients', 'projects', 'tasks', 'reports']
-  const developerKinds = ['submissions', 'completed_work', 'time_entries']
-  if (
-    (user.role === 'ADMIN' && !adminKinds.includes(input.kind)) ||
-    (user.role === 'DEVELOPER' && !developerKinds.includes(input.kind))
-  ) {
-    return NextResponse.json({ error: 'Access denied' }, { status: 403 })
-  }
+  const adminCreateKinds: FormKind[] = ['clients', 'projects', 'tasks', 'reports']
+  const adminUpdateKinds: FormKind[] = ['clients', 'projects', 'tasks']
+  const developerCreateKinds: FormKind[] = ['tasks', 'submissions', 'completed_work', 'time_entries']
+  const developerUpdateKinds: FormKind[] = ['projects', 'tasks']
+
   if (update) {
-    if (!input.id || user.role !== 'ADMIN') {
+    if (!input.id) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    }
+    const allowed = user.role === 'ADMIN' ? adminUpdateKinds : developerUpdateKinds
+    if (!allowed.includes(input.kind)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }
     if (!z.uuid().safeParse(input.id).success) {
       return NextResponse.json({ error: 'Invalid record ID' }, { status: 400 })
+    }
+  } else {
+    const allowed = user.role === 'ADMIN' ? adminCreateKinds : developerCreateKinds
+    if (!allowed.includes(input.kind)) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }
   }
 
@@ -100,6 +114,30 @@ async function mutate(request: NextRequest, update: boolean) {
     return NextResponse.json({ id: data })
   }
 
+  if (input.kind === 'projects' && update && user.role === 'DEVELOPER') {
+    const { data: existingProject, error: existingProjErr } = await db
+      .from('projects')
+      .select('id,client_id,code,status')
+      .eq('id', input.id!)
+      .maybeSingle()
+
+    if (existingProjErr) {
+      return NextResponse.json(
+        { error: formatDatabaseError(existingProjErr) },
+        { status: databaseErrorStatus(existingProjErr, 500) },
+      )
+    }
+    if (!existingProject) {
+      return NextResponse.json({ error: 'Project not found or access denied' }, { status: 403 })
+    }
+    if (existingProject.status === 'CANCELLED' || values.status === 'CANCELLED') {
+      return NextResponse.json({ error: 'Only Admins can cancel or restore cancelled projects' }, { status: 403 })
+    }
+    // Preserve Admin-only identity fields (also enforced by DB trigger)
+    delete values.client_id
+    delete values.code
+  }
+
   let taskAssignees: string[] | undefined
   if (input.kind === 'tasks') {
     const rawAssignees = values.assigned_developer_ids
@@ -107,13 +145,48 @@ async function mutate(request: NextRequest, update: boolean) {
       taskAssignees = rawAssignees.map(item => String(item))
     }
     delete values.assigned_developer_ids
-    const { data: existing, error: existingError } = await db.from('tasks').select('status').eq('id', input.id!).single()
+
+    const { data: existing, error: existingError } = await db
+      .from('tasks')
+      .select('id,project_id,status')
+      .eq('id', input.id!)
+      .single()
+
     if (existingError) {
-      if (existingError.code === 'PGRST116') return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+      if (existingError.code === 'PGRST116') {
+        return NextResponse.json(
+          { error: user.role === 'DEVELOPER' ? 'Task not found or access denied' : 'Task not found' },
+          { status: user.role === 'DEVELOPER' ? 403 : 404 },
+        )
+      }
       return NextResponse.json({ error: formatDatabaseError(existingError) }, { status: databaseErrorStatus(existingError, 500) })
     }
-    if (!existing) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+    if (!existing) {
+      return NextResponse.json(
+        { error: user.role === 'DEVELOPER' ? 'Task not found or access denied' : 'Task not found' },
+        { status: user.role === 'DEVELOPER' ? 403 : 404 },
+      )
+    }
+
     if (!values.status) values.status = existing.status
+
+    if (user.role === 'DEVELOPER') {
+      if (values.project_id && values.project_id !== existing.project_id) {
+        return NextResponse.json({ error: 'Developers cannot move tasks between projects' }, { status: 403 })
+      }
+      delete values.project_id
+
+      const nextStatus = String(values.status)
+      const prevStatus = String(existing.status)
+      if (nextStatus !== prevStatus) {
+        if (!DEV_ALLOWED_TASK_STATUSES.has(nextStatus) || !DEV_ALLOWED_TASK_STATUSES.has(prevStatus)) {
+          return NextResponse.json(
+            { error: 'Only Admins can approve, cancel, or reopen approved/cancelled tasks' },
+            { status: 403 },
+          )
+        }
+      }
+    }
   }
 
   if (update) {

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { isProductionEnvironment } from '@/lib/vault/constants'
 import { decryptString, VaultDecryptionError, VaultEncryptionConfigError } from '@/lib/vault/crypto'
 import { authorizeProjectVault, recordVaultActivity } from '@/lib/vault/server'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
@@ -40,13 +39,6 @@ export async function POST(
   }
   if (!row) {
     return NextResponse.json({ error: 'Environment variable not found.' }, { status: 404 })
-  }
-
-  if (row.is_secret && isProductionEnvironment(String(row.environment)) && user.role !== 'ADMIN') {
-    return NextResponse.json(
-      { error: 'Production secret variables require Administrator access.' },
-      { status: 403 },
-    )
   }
 
   let value: string

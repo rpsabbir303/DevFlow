@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
-  isProductionEnvironment,
   MASKED_SECRET_VALUE,
   normalizeEnvironmentName,
 } from '@/lib/vault/constants'
@@ -32,7 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const auth = await authorizeProjectVault(projectId)
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
-  const { db, user } = auth.ctx
+  const { db } = auth.ctx
   const envFilter = request.nextUrl.searchParams.get('environment')?.trim()
   const search = request.nextUrl.searchParams.get('search')?.trim().toLowerCase()
 
@@ -68,7 +67,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       value: isSecret ? MASKED_SECRET_VALUE : String(rec.plain_value ?? ''),
       is_secret: isSecret,
       description: (rec.description as string | null) ?? null,
-      can_reveal: !isSecret || user.role === 'ADMIN' || !isProductionEnvironment(environment),
+      can_reveal: true,
       created_by: (rec.created_by as string | null) ?? null,
       updated_by: (rec.updated_by as string | null) ?? null,
       created_by_name: creator?.full_name || undefined,
@@ -116,13 +115,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const environment = normalizeEnvironmentName(parsed.data.environment)
   const { db, user } = auth.ctx
-
-  if (parsed.data.is_secret && isProductionEnvironment(environment) && user.role !== 'ADMIN') {
-    return NextResponse.json(
-      { error: 'Only Administrators can create Production secret variables.' },
-      { status: 403 },
-    )
-  }
 
   let encryptedValue = null
   let encryptionVersion: number | null = null
@@ -185,7 +177,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       variable: {
         ...data,
         value: data.is_secret ? MASKED_SECRET_VALUE : String(data.plain_value ?? ''),
-        can_reveal: !data.is_secret || user.role === 'ADMIN' || !isProductionEnvironment(environment),
+        can_reveal: true,
       },
     },
     { status: 201, headers: { 'Cache-Control': 'private, no-store' } },

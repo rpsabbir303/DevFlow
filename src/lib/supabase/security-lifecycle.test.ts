@@ -105,9 +105,10 @@ describe('Cross-Feature Security & Inactive Account Lifecycle (mocked)', () => {
     expect(postLinkRes.status).toBe(403)
   })
 
-  it('blocks developers from editing, deleting, importing, or exporting Production secrets (403)', async () => {
+  it('allows assigned developers to edit, delete, import, and export Production secrets with audit logging (while unassigned remain blocked)', async () => {
     mocks.currentUser.mockResolvedValue({ id: DEV_ID, email: 'dev@example.com', name: 'Dev', role: 'DEVELOPER' })
     const encryptedProd = encryptString('prod-secret', PROJECT_A)
+    const auditInsert = vi.fn().mockResolvedValue({ error: null })
 
     mocks.supabaseServer.mockResolvedValue({
       from: (table: string) => {
@@ -131,11 +132,54 @@ describe('Cross-Feature Security & Inactive Account Lifecycle (mocked)', () => {
                     },
                     error: null,
                   }),
+                  order: async () => ({
+                    data: [
+                      {
+                        env_key: 'STRIPE_SECRET',
+                        plain_value: null,
+                        encrypted_value: encryptedProd,
+                        is_secret: true,
+                        description: null,
+                      },
+                    ],
+                    error: null,
+                  }),
                 }),
               }),
             }),
+            update: () => ({
+              eq: () => ({
+                eq: () => ({
+                  select: () => ({
+                    single: async () => ({
+                      data: {
+                        id: VAR_ID,
+                        project_id: PROJECT_A,
+                        environment: 'Production',
+                        env_key: 'STRIPE_SECRET',
+                        plain_value: null,
+                        is_secret: true,
+                        description: null,
+                        created_by: DEV_ID,
+                        updated_by: DEV_ID,
+                        created_at: '2026-12-03',
+                        updated_at: '2026-12-03',
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            delete: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+            insert: async () => ({ error: null }),
           }
         }
+        if (table === 'project_resource_activity') return { insert: auditInsert }
         return {}
       },
     })
@@ -147,7 +191,7 @@ describe('Cross-Feature Security & Inactive Account Lifecycle (mocked)', () => {
       }),
       { params: Promise.resolve({ id: PROJECT_A, varId: VAR_ID }) },
     )
-    expect(patchRes.status).toBe(403)
+    expect(patchRes.status).toBe(200)
 
     const delRes = await deleteEnvVar(
       makeReq(`http://localhost:3000/api/projects/${PROJECT_A}/vault/env-vars/${VAR_ID}`, {
@@ -155,7 +199,7 @@ describe('Cross-Feature Security & Inactive Account Lifecycle (mocked)', () => {
       }),
       { params: Promise.resolve({ id: PROJECT_A, varId: VAR_ID }) },
     )
-    expect(delRes.status).toBe(403)
+    expect(delRes.status).toBe(200)
 
     const importRes = await importEnvVars(
       makeReq(`http://localhost:3000/api/projects/${PROJECT_A}/vault/env-vars/import`, {
@@ -164,13 +208,15 @@ describe('Cross-Feature Security & Inactive Account Lifecycle (mocked)', () => {
       }),
       { params: Promise.resolve({ id: PROJECT_A }) },
     )
-    expect(importRes.status).toBe(403)
+    expect(importRes.status).toBe(200)
 
     const exportRes = await exportEnvVars(
       makeReq(`http://localhost:3000/api/projects/${PROJECT_A}/vault/env-vars/export?environment=Production&includeSecrets=true`),
       { params: Promise.resolve({ id: PROJECT_A }) },
     )
-    expect(exportRes.status).toBe(403)
+    expect(exportRes.status).toBe(200)
+    expect(await exportRes.text()).toContain('STRIPE_SECRET=prod-secret')
+    expect(auditInsert).toHaveBeenCalled()
   })
 
   it('verifies project_members backfill and task-assignment sync trigger contracts in SQL', () => {

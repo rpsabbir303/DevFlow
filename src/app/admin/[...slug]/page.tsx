@@ -14,6 +14,7 @@ import { DataTable } from '@/components/data-table'
 import { Overview } from '@/components/overview'
 import { AdminAnalytics } from '@/components/admin-analytics'
 import { TaskBoard } from '@/components/task-board'
+import { ProjectReportPanel } from '@/components/project-report-panel'
 import { RecordForm } from '@/components/record-form'
 import { VerificationActions } from '@/components/verification-actions'
 import { NotificationList } from '@/components/notification-list'
@@ -359,11 +360,20 @@ export default async function AdminPage({
     if (section === 'projects') {
       const adminUser = await requireRole('ADMIN')
       const rawTab = typeof query.tab === 'string' ? query.tab : 'overview'
-      const activeTab = ['overview', 'tasks', 'team', 'vault', 'activity'].includes(rawTab) ? rawTab : 'overview'
+      const activeTab = ['overview', 'tasks', 'board', 'team', 'vault', 'reports', 'activity'].includes(rawTab)
+        ? rawTab
+        : 'overview'
       const db = await supabaseServer()
 
-      const [projectTasks, vaultActivityRes] = await Promise.all([
+      const [projectTasks, membersRes, vaultActivityRes] = await Promise.all([
         list('tasks', { limit: 300, eq: { project_id: actualId } }),
+        db
+          ? db
+              .from('project_members')
+              .select('developer_id,profiles!project_members_developer_id_fkey(id,full_name,job_title,status)')
+              .eq('project_id', actualId)
+              .limit(200)
+          : Promise.resolve({ data: [], error: null }),
         activeTab === 'activity' && db
           ? db
               .from('project_resource_activity')
@@ -376,20 +386,26 @@ export default async function AdminPage({
       const activeTasks = projectTasks.rows.filter(t => t.status !== 'CANCELLED')
       const approvedTasks = activeTasks.filter(t => t.status === 'APPROVED')
       const progress = activeTasks.length ? Math.round((approvedTasks.length / activeTasks.length) * 100) : 0
+      const memberNames = ((membersRes.data || []) as Array<Record<string, unknown>>)
+        .map(row => (row.profiles as { full_name?: string } | null)?.full_name || '')
+        .filter(Boolean)
       const devNames = Array.from(
-        new Set(
-          projectTasks.rows
+        new Set([
+          ...memberNames,
+          ...projectTasks.rows
             .flatMap(t => String(t.assignee_name || '').split(','))
             .map(s => s.trim())
             .filter(Boolean),
-        ),
+        ]),
       )
 
       const tabs = [
         ['overview', 'Overview'],
         ['tasks', `Tasks (${projectTasks.rows.length})`],
+        ['board', 'Task Board'],
         ['team', `Team (${devNames.length})`],
         ['vault', 'Project Vault'],
+        ['reports', 'Reports'],
         ['activity', 'Activity'],
       ] as const
 
@@ -430,6 +446,10 @@ export default async function AdminPage({
               userId={adminUser.id}
               encryptionConfigured={isVaultEncryptionConfigured()}
             />
+          ) : activeTab === 'board' ? (
+            <TaskBoard rows={projectTasks.rows} role="ADMIN" hrefBase="/admin/tasks" />
+          ) : activeTab === 'reports' ? (
+            <ProjectReportPanel projectId={actualId} />
           ) : activeTab === 'tasks' ? (
             <section className="card max-w-4xl p-6">
               <div className="mb-4 flex items-center justify-between">

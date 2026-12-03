@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { isProductionEnvironment, normalizeEnvironmentName } from '@/lib/vault/constants'
+import { normalizeEnvironmentName } from '@/lib/vault/constants'
 import { encryptString, VAULT_ENCRYPTION_VERSION, VaultEncryptionConfigError } from '@/lib/vault/crypto'
 import { parseEnvFile } from '@/lib/vault/env-file'
 import { authorizeProjectVault, recordVaultActivity } from '@/lib/vault/server'
@@ -37,14 +37,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json(
       { error: envParsed.errors[0] || 'Unable to parse .env content', details: envParsed.errors },
       { status: 400 },
-    )
-  }
-
-  const hasSecrets = envParsed.entries.some(e => e.is_secret)
-  if (hasSecrets && isProductionEnvironment(environment) && user.role !== 'ADMIN') {
-    return NextResponse.json(
-      { error: 'Only Administrators can import Production secret variables.' },
-      { status: 403 },
     )
   }
 

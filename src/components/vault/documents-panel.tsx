@@ -309,7 +309,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map(doc => {
-                  const canDelete = userRole === 'ADMIN' || doc.uploaded_by === userId
+                  const canDelete = Boolean(userRole && userId)
                   return (
                     <tr key={doc.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">

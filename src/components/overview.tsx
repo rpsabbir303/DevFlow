@@ -3,7 +3,7 @@ import { BarChart3, Bell, CheckCircle2, Clock3, FolderKanban, Users, AlertCircle
 import { list } from '@/lib/repository'
 import { dhakaToday, formatDisplayDate } from '@/lib/dates'
 import { titleCase } from '@/config/pages'
-import type { Role } from '@/lib/auth'
+import { currentUser, type Role } from '@/lib/auth'
 import type { Entity, Page } from '@/types/models'
 import { DataTable } from './data-table'
 import { PageHeading } from './page-heading'
@@ -20,13 +20,15 @@ export async function Overview({
 }) {
   const isAdmin = role === 'ADMIN'
   const today = dhakaToday()
+  const me = isAdmin ? null : await currentUser()
+  const devFilter = !isAdmin && me ? { developer_id: me.id } : undefined
 
   const [tasks, submissions, completedWork, timeEntries, projects, clients, people, notifications] = await Promise.all([
     list('tasks', { limit: 500 }),
-    list('submissions', { limit: 500 }),
-    list('completed_work', { limit: 500 }),
-    list('time_entries', { limit: 500 }),
-    isAdmin ? list('projects', { limit: 500 }) : Promise.resolve(emptyPage),
+    list('submissions', { limit: 500, eq: devFilter }),
+    list('completed_work', { limit: 500, eq: devFilter }),
+    list('time_entries', { limit: 500, eq: devFilter }),
+    list('projects', { limit: 500 }),
     isAdmin ? list('clients', { limit: 500 }) : Promise.resolve(emptyPage),
     isAdmin ? list('profiles', { limit: 500, eq: { role: 'DEVELOPER' } }) : Promise.resolve(emptyPage),
     isAdmin ? Promise.resolve(emptyPage) : list('notifications', { limit: 6 }),
@@ -89,18 +91,19 @@ export async function Overview({
         ['Overdue tasks', overdueCount, AlertCircle],
       ] as const)
     : ([
-        ['Assigned tasks', tasks.total, FolderKanban],
+        ['Assigned projects', projects.total, FolderKanban],
+        ['Project tasks', tasks.total, BarChart3],
         ['Active tasks', tasks.rows.filter(r => r.status === 'IN_PROGRESS' || r.status === 'ASSIGNED').length, Clock3],
         ['Completed tasks', tasks.rows.filter(r => r.status === 'APPROVED').length, CheckCircle2],
         ['Pending reviews', developerRecentSubmissions.filter(r => r.status === 'PENDING_VERIFICATION').length, Clock3],
         ['Revision required', developerRecentSubmissions.filter(r => r.status === 'REVISION_REQUIRED').length, AlertCircle],
-        ['Total work hours', `${totalHours.toFixed(1)} h`, BarChart3],
+        ['My logged hours', `${totalHours.toFixed(1)} h`, BarChart3],
         ['Overdue tasks', overdueCount, AlertCircle],
       ] as const)
 
   const pageTitle = heading?.title || (isAdmin ? 'Good morning, Admin' : 'Your workspace')
   const pageDescription =
-    heading?.description || (isAdmin ? 'Here is what is happening across your agency.' : 'Stay focused on the work that matters today.')
+    heading?.description || (isAdmin ? 'Here is what is happening across your agency.' : 'Stay focused on the projects and tasks assigned to you.')
 
   return (
     <>
@@ -127,7 +130,7 @@ export async function Overview({
       <div className="grid gap-6 xl:grid-cols-3">
         <section className="xl:col-span-2">
           <div className="mb-3 flex justify-between">
-            <h2 className="font-bold">{isAdmin ? 'Recent tasks' : 'Assigned tasks'}</h2>
+            <h2 className="font-bold">{isAdmin ? 'Recent tasks' : 'Project tasks'}</h2>
             <Link className="text-sm text-indigo-600 hover:underline" href={isAdmin ? '/admin/tasks' : '/developer/my-tasks'}>
               View all
             </Link>
@@ -141,7 +144,7 @@ export async function Overview({
         <div className="space-y-6">
           <section>
             <div className="mb-3 flex justify-between">
-              <h2 className="font-bold">{isAdmin ? 'Pending reviews' : 'Recent submissions'}</h2>
+              <h2 className="font-bold">{isAdmin ? 'Pending reviews' : 'My recent submissions'}</h2>
               <Link
                 className="text-sm text-indigo-600 hover:underline"
                 href={isAdmin ? '/admin/verifications' : '/developer/my-submissions'}

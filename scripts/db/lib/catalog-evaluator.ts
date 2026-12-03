@@ -366,11 +366,11 @@ export function evaluateCatalogSnapshot(
     const found = polMap.get(`${tbl}.${pol}`)
     let extraOk = Boolean(found)
     if (found && pol.endsWith('_delete')) {
-      extraOk = norm(found.using_expression).includes('is_active()')
+      extraOk = norm(found.using_expression).includes('is_active()') && norm(found.using_expression).includes('can_access_project')
     }
     if (found && tbl === 'project_environment_variables' && (pol.endsWith('_insert') || pol.endsWith('_update') || pol.endsWith('_delete'))) {
       const expr = `${norm(found.using_expression)} ${norm(found.check_expression)}`
-      extraOk = extraOk && expr.includes('is_admin()') && expr.includes('production')
+      extraOk = extraOk && expr.includes('can_access_project')
     }
     add('80000', `policy:${tbl}.${pol}`, extraOk, found ? 'Policy active & verified' : 'Policy missing or weakened')
   }
@@ -403,14 +403,14 @@ export function evaluateCatalogSnapshot(
     Boolean(
       vaultDel &&
         norm(vaultDel.using_expression).includes('is_active()') &&
+        norm(vaultDel.using_expression).includes('can_access_project') &&
         norm(vaultDel.using_expression).includes('project_documents') &&
-        norm(vaultDel.using_expression).includes('uploaded_by') &&
         !norm(vaultDel.using_expression).includes('d.name'),
     ),
     vaultDel
       ? norm(vaultDel.using_expression).includes('d.name')
         ? 'Bug: unqualified name resolved to d.name (project_documents.name) instead of storage.objects.name'
-        : 'Ownership check against project_documents + storage.objects.name + is_active() verified'
+        : 'Project-scoped check against project_documents + storage.objects.name + can_access_project + is_active() verified'
       : 'Missing or unsafe project_vault_files_delete')
 
   // Summarize per migration

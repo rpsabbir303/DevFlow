@@ -51,7 +51,8 @@ const developer: NavItem[] = (
   [
     ['dashboard', 'Dashboard', LayoutDashboard],
     ['projects', 'Projects', FolderKanban],
-    ['my-tasks', 'My tasks', CheckSquare],
+    ['my-tasks', 'Tasks', CheckSquare],
+    ['task-board', 'Task board', Columns3],
     ['submit-work', 'Submit work', Send],
     ['add-completed-work', 'Add completed work', PlusCircle],
     ['my-submissions', 'My submissions', ShieldCheck],

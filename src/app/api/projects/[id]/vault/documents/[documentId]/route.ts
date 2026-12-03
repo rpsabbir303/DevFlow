@@ -161,16 +161,13 @@ export async function DELETE(
   if (!doc) {
     return NextResponse.json({ error: 'Document not found.' }, { status: 404 })
   }
-  if (user.role !== 'ADMIN' && doc.uploaded_by !== user.id) {
-    return NextResponse.json({ error: 'Only an Admin or the uploader can delete this document.' }, { status: 403 })
-  }
 
   if (!String(doc.storage_path).startsWith(`${projectId}/`)) {
     return NextResponse.json({ error: 'Invalid document storage boundary.' }, { status: 403 })
   }
 
   // Delete the private Storage object FIRST while the project_documents row still exists
-  // so Storage RLS can verify project_documents(project_id, storage_path, uploaded_by).
+  // so Storage RLS can verify project_documents(project_id, storage_path) and project access.
   const { error: storageError } = await db.storage
     .from(VAULT_DOCUMENT_BUCKET)
     .remove([String(doc.storage_path)])

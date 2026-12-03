@@ -9,8 +9,17 @@ import type { Entity } from '@/types/models'
 import { titleCase } from '@/config/pages'
 
 const states = ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED', 'CANCELLED'] as const
+const developerEditableStates = new Set<string>(['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED'])
 
-export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
+export function TaskBoard({
+  rows: serverRows,
+  role = 'ADMIN',
+  hrefBase = '/admin/tasks',
+}: {
+  rows: Entity[]
+  role?: 'ADMIN' | 'DEVELOPER'
+  hrefBase?: string
+}) {
   const router = useRouter()
   const demo = isDemoMode()
   const [overrides, setOverrides] = useState<Record<string, string>>({})
@@ -19,6 +28,11 @@ export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
 
   const rows = serverRows.map(row => (overrides[row.id] ? { ...row, status: overrides[row.id] } : row))
 
+  function canMove(currentStatus: string, nextStatus: string) {
+    if (role === 'ADMIN') return true
+    return developerEditableStates.has(currentStatus) && developerEditableStates.has(nextStatus)
+  }
+
   async function moveTask(taskId: string, nextStatus: string) {
     if (demo) {
       toast.error('Task updates are unavailable in demo mode')
@@ -26,6 +40,10 @@ export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
     }
     const existing = rows.find(row => row.id === taskId)
     if (!existing || existing.status === nextStatus) return
+    if (!canMove(String(existing.status || ''), nextStatus)) {
+      toast.error('Only Admins can approve, cancel, or reopen approved/cancelled tasks')
+      return
+    }
 
     setBusyId(taskId)
     setOverrides(prev => ({ ...prev, [taskId]: nextStatus }))
@@ -52,22 +70,25 @@ export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
     }
   }
 
+  const selectableStates = role === 'ADMIN' ? states : states.filter(s => developerEditableStates.has(s))
+
   return (
     <div className="flex gap-4 overflow-x-auto pb-4" aria-label="Task board columns">
       {states.map(status => {
         const columnRows = rows.filter(r => r.status === status)
+        const columnAcceptsDrop = !demo && (role === 'ADMIN' || developerEditableStates.has(status))
         return (
           <section
             key={status}
             className="w-72 min-w-72 shrink-0 rounded-xl bg-slate-100 p-3"
             onDragOver={e => {
-              if (!demo) e.preventDefault()
+              if (columnAcceptsDrop) e.preventDefault()
             }}
             onDrop={e => {
               e.preventDefault()
               const id = draggedId || e.dataTransfer.getData('text/plain')
               setDraggedId(null)
-              if (id) void moveTask(id, status)
+              if (id && columnAcceptsDrop) void moveTask(id, status)
             }}
           >
             <h2 className="mb-3 flex justify-between text-sm font-bold">
@@ -80,17 +101,19 @@ export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
                 const assigneeName = row.assignee_name ? String(row.assignee_name) : ''
                 const deadline = formatDisplayDate(row.deadline)
                 const isBusy = busyId === row.id
+                const rowEditable = role === 'ADMIN' || developerEditableStates.has(String(row.status || status))
                 return (
                   <article
                     key={row.id}
-                    draggable={!demo && !isBusy}
+                    draggable={!demo && !isBusy && rowEditable}
                     onDragStart={e => {
+                      if (!rowEditable) return
                       setDraggedId(row.id)
                       e.dataTransfer.setData('text/plain', row.id)
                     }}
-                    className={`card p-4 ${!demo ? 'cursor-grab active:cursor-grabbing' : ''} ${isBusy ? 'opacity-60' : ''}`}
+                    className={`card p-4 ${!demo && rowEditable ? 'cursor-grab active:cursor-grabbing' : ''} ${isBusy ? 'opacity-60' : ''}`}
                   >
-                    <Link href={`/admin/tasks/${row.id}`} className="block hover:text-indigo-600">
+                    <Link href={`${hrefBase}/${row.id}`} className="block hover:text-indigo-600">
                       <p className="text-sm font-semibold">{String(row.title || '')}</p>
                     </Link>
                     <p className="muted mt-1 text-xs">{projectName}</p>
@@ -100,24 +123,26 @@ export function TaskBoard({ rows: serverRows }: { rows: Entity[] }) {
                       </span>
                       {deadline && <span className="muted">Due {deadline}</span>}
                     </div>
-                    <div className="mt-3">
-                      <label className="sr-only" htmlFor={`board-status-${row.id}`}>
-                        Move {String(row.title || 'task')}
-                      </label>
-                      <select
-                        id={`board-status-${row.id}`}
-                        disabled={demo || isBusy}
-                        className="input !py-1.5 text-xs"
-                        value={String(row.status || status)}
-                        onChange={e => void moveTask(row.id, e.target.value)}
-                      >
-                        {states.map(option => (
-                          <option key={option} value={option}>
-                            {titleCase(option)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {rowEditable && (
+                      <div className="mt-3">
+                        <label className="sr-only" htmlFor={`board-status-${row.id}`}>
+                          Move {String(row.title || 'task')}
+                        </label>
+                        <select
+                          id={`board-status-${row.id}`}
+                          disabled={demo || isBusy}
+                          className="input !py-1.5 text-xs"
+                          value={String(row.status || status)}
+                          onChange={e => void moveTask(row.id, e.target.value)}
+                        >
+                          {selectableStates.map(option => (
+                            <option key={option} value={option}>
+                              {titleCase(option)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </article>
                 )
               })}

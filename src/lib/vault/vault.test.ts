@@ -273,9 +273,10 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
     expect(auditInsert).toHaveBeenCalledWith(expect.objectContaining({ action: 'Credential revealed' }))
   })
 
-  it('restricts Production secret env vars to ADMIN only and masks secrets on GET', async () => {
+  it('allows assigned developers to create, list (masked), and reveal Production secret env vars with audit logging', async () => {
     mocks.currentUser.mockResolvedValue({ id: DEV_ID, email: 'dev@example.com', name: 'Dev', role: 'DEVELOPER' })
     const encryptedProd = encryptString('prod-secret-value', PROJECT_A)
+    const auditInsert = vi.fn().mockResolvedValue({ error: null })
 
     mocks.supabaseServer.mockResolvedValue({
       from: (table: string) => {
@@ -284,6 +285,23 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
         }
         if (table === 'project_environment_variables') {
           return {
+            insert: (row: Record<string, unknown>) => ({
+              select: () => ({
+                single: async () => ({
+                  data: {
+                    id: VAR_ID,
+                    project_id: PROJECT_A,
+                    environment: row.environment,
+                    env_key: row.env_key,
+                    plain_value: null,
+                    is_secret: true,
+                    created_at: '2026-12-03',
+                    updated_at: '2026-12-03',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
             select: () => ({
               eq: () => ({
                 eq: () => ({
@@ -304,6 +322,7 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
             }),
           }
         }
+        if (table === 'project_resource_activity') return { insert: auditInsert }
         return {}
       },
     })
@@ -315,7 +334,7 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
       }),
       { params: Promise.resolve({ id: PROJECT_A }) },
     )
-    expect(createProdRes.status).toBe(403)
+    expect(createProdRes.status).toBe(201)
 
     const listRes = await getEnvVars(
       makeNextRequest(`http://localhost:3000/api/projects/${PROJECT_A}/vault/env-vars`),
@@ -323,13 +342,16 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
     )
     const listBody = await listRes.json()
     expect(listBody.variables[0].value).toBe('••••••••••••')
-    expect(listBody.variables[0].can_reveal).toBe(false)
+    expect(listBody.variables[0].can_reveal).toBe(true)
 
     const revealProdRes = await revealEnvVar(
       makeNextRequest(`http://localhost:3000/api/projects/${PROJECT_A}/vault/env-vars/${VAR_ID}/reveal`, { method: 'POST' }),
       { params: Promise.resolve({ id: PROJECT_A, varId: VAR_ID }) },
     )
-    expect(revealProdRes.status).toBe(403)
+    const revealBody = await revealProdRes.json()
+    expect(revealProdRes.status).toBe(200)
+    expect(revealBody.value).toBe('prod-secret-value')
+    expect(auditInsert).toHaveBeenCalledWith(expect.objectContaining({ action: 'Environment variable revealed' }))
   })
 
   it('prevents cross-project document downloads and rejects unsafe link URLs', async () => {
@@ -426,7 +448,7 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
     expect(body.credentials[0].name).toBe('Staging Supabase')
   })
 
-  it('blocks cross-user document deletion and deletes storage object before DB row for uploader', async () => {
+  it('blocks cross-project storage deletion and deletes storage object before DB row for assigned project members', async () => {
     const OTHER_DEV_ID = '88888888-8888-4888-8888-888888888888'
     mocks.currentUser.mockResolvedValue({ id: DEV_ID, email: 'dev@example.com', name: 'Dev A', role: 'DEVELOPER' })
 
@@ -447,9 +469,9 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
                   maybeSingle: async () => ({
                     data: {
                       id: DOC_ID,
-                      name: 'Other Dev Spec',
+                      name: 'Cross-Project Tampered Path',
                       category: 'Requirements',
-                      storage_path: `${PROJECT_A}/spec.pdf`,
+                      storage_path: `${PROJECT_B}/spec.pdf`,
                       file_name: 'spec.pdf',
                       uploaded_by: OTHER_DEV_ID,
                     },
@@ -464,15 +486,15 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
       },
     })
 
-    // Cross-user delete must be rejected with 403 and must NOT touch storage
-    const crossUserRes = await deleteDocument(
+    // Cross-project storage boundary mismatch must be rejected with 403 and must NOT touch storage
+    const crossProjectDelRes = await deleteDocument(
       makeNextRequest(`http://localhost:3000/api/projects/${PROJECT_A}/vault/documents/${DOC_ID}`, { method: 'DELETE' }),
       { params: Promise.resolve({ id: PROJECT_A, documentId: DOC_ID }) },
     )
-    expect(crossUserRes.status).toBe(403)
+    expect(crossProjectDelRes.status).toBe(403)
     expect(storageRemove).not.toHaveBeenCalled()
 
-    // Uploader deleting own file must remove storage object BEFORE deleting project_documents row
+    // Assigned developer deleting a project document (even uploaded by teammate) must remove storage object BEFORE deleting project_documents row
     mocks.supabaseServer.mockResolvedValue({
       storage: {
         from: () => ({
@@ -494,11 +516,11 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
                   maybeSingle: async () => ({
                     data: {
                       id: DOC_ID,
-                      name: 'My Spec',
+                      name: 'Team Spec',
                       category: 'Requirements',
-                      storage_path: `${PROJECT_A}/my-spec.pdf`,
-                      file_name: 'my-spec.pdf',
-                      uploaded_by: DEV_ID,
+                      storage_path: `${PROJECT_A}/team-spec.pdf`,
+                      file_name: 'team-spec.pdf',
+                      uploaded_by: OTHER_DEV_ID,
                     },
                     error: null,
                   }),
@@ -520,11 +542,11 @@ describe('Project Vault API Security & Functional Flows (mocked)', () => {
       },
     })
 
-    const ownRes = await deleteDocument(
+    const assignedDelRes = await deleteDocument(
       makeNextRequest(`http://localhost:3000/api/projects/${PROJECT_A}/vault/documents/${DOC_ID}`, { method: 'DELETE' }),
       { params: Promise.resolve({ id: PROJECT_A, documentId: DOC_ID }) },
     )
-    expect(ownRes.status).toBe(200)
+    expect(assignedDelRes.status).toBe(200)
     expect(callOrder).toEqual(['storage.remove', 'db.delete'])
   })
 })

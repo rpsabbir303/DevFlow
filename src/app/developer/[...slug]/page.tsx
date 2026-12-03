@@ -18,7 +18,9 @@ import { WorkTimer } from '@/components/work-timer'
 import { EvidenceAttachments } from '@/components/evidence-attachments'
 import { ProfileSettingsForm } from '@/components/profile-settings-form'
 import { TaskStatusControl } from '@/components/task-status-control'
+import { TaskBoard } from '@/components/task-board'
 import { ProjectVault } from '@/components/vault/project-vault'
+import { ProjectReportPanel } from '@/components/project-report-panel'
 import { isVaultEncryptionConfigured } from '@/lib/vault/crypto'
 import type { Entity } from '@/types/models'
 
@@ -66,6 +68,51 @@ export default async function DeveloperPage({
     )
   }
 
+  if (section === 'task-board' && !id) {
+    const data = await list('tasks', { limit: 500 })
+    return (
+      <>
+        <PageHeading
+          title={spec.title}
+          description={spec.description}
+          action={{ href: '/developer/my-tasks/new', label: 'New task' }}
+        />
+        {data.error && (
+          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            {data.error}
+          </p>
+        )}
+        <TaskBoard rows={data.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+      </>
+    )
+  }
+
+  if (section === 'my-tasks' && id === 'new') {
+    await requireRole('DEVELOPER')
+    const projectIdParam = typeof query.projectId === 'string' && z.uuid().safeParse(query.projectId).success
+      ? query.projectId
+      : undefined
+    const initial: Record<string, unknown> = {
+      status: 'BACKLOG',
+      priority: 'MEDIUM',
+      ...(projectIdParam ? { project_id: projectIdParam } : {}),
+    }
+    return (
+      <>
+        <PageHeading
+          title="New project task"
+          description="Create a task in one of your assigned projects."
+        />
+        <RecordForm
+          kind="tasks"
+          initial={initial}
+          role="DEVELOPER"
+          redirectTo={projectIdParam ? `/developer/projects/${projectIdParam}?tab=tasks` : '/developer/my-tasks'}
+        />
+      </>
+    )
+  }
+
   if (section === 'submit-work' && !id) {
     const taskIdParam = typeof query.taskId === 'string' ? query.taskId : undefined
     const resubmitParam = typeof query.resubmit === 'string' ? query.resubmit : undefined
@@ -91,12 +138,14 @@ export default async function DeveloperPage({
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
-        <RecordForm kind="submissions" initial={initial} />
+        <RecordForm kind="submissions" initial={initial} role="DEVELOPER" />
       </>
     )
   }
 
   if (section === 'add-completed-work' && !id) {
+    const projectIdParam = typeof query.projectId === 'string' ? query.projectId : undefined
+    const clientIdParam = typeof query.clientId === 'string' ? query.clientId : undefined
     const resubmitParam = typeof query.resubmit === 'string' ? query.resubmit : undefined
     let initial: Record<string, unknown> | undefined
     if (resubmitParam) {
@@ -114,11 +163,17 @@ export default async function DeveloperPage({
           link_url: record.link_url,
         }
       }
+    } else if (projectIdParam || clientIdParam) {
+      initial = {
+        ...(clientIdParam ? { client_id: clientIdParam } : {}),
+        ...(projectIdParam ? { project_id: projectIdParam } : {}),
+        work_date: dhakaToday(),
+      }
     }
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
-        <RecordForm kind="completed_work" initial={initial} />
+        <RecordForm kind="completed_work" initial={initial} role="DEVELOPER" />
       </>
     )
   }
@@ -181,15 +236,16 @@ export default async function DeveloperPage({
   }
 
   if (section === 'time-tracking' && !id) {
+    const devUser = await requireRole('DEVELOPER')
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
         <WorkTimer />
         <div className="mb-6">
           <h2 className="mb-3 font-bold">Manual time entry</h2>
-          <RecordForm kind="time_entries" />
+          <RecordForm kind="time_entries" role="DEVELOPER" />
         </div>
-        <TimeList />
+        <TimeList developerId={devUser.id} />
       </>
     )
   }
@@ -214,10 +270,22 @@ export default async function DeveloperPage({
       if (!record) notFound()
 
       const rawTab = typeof query.tab === 'string' ? query.tab : 'overview'
-      const activeTab = ['overview', 'tasks', 'team', 'vault', 'activity'].includes(rawTab) ? rawTab : 'overview'
+      const activeTab = ['overview', 'tasks', 'board', 'team', 'vault', 'work', 'reports', 'activity'].includes(rawTab)
+        ? rawTab
+        : 'overview'
       const db = await supabaseServer()
-      const [projectTasks, vaultActivityRes] = await Promise.all([
-        list('tasks', { limit: 200, eq: { project_id: id } }),
+      const [projectTasks, membersRes, projectWork, vaultActivityRes] = await Promise.all([
+        list('tasks', { limit: 300, eq: { project_id: id } }),
+        db
+          ? db
+              .from('project_members')
+              .select('developer_id,created_at,profiles!project_members_developer_id_fkey(id,full_name,job_title,skills,status)')
+              .eq('project_id', id)
+              .limit(200)
+          : Promise.resolve({ data: [], error: null }),
+        activeTab === 'work' || activeTab === 'activity'
+          ? list('completed_work', { limit: 200, eq: { project_id: id } })
+          : Promise.resolve({ rows: [] as Entity[], total: 0, error: undefined }),
         activeTab === 'activity' && db
           ? db
               .from('project_resource_activity')
@@ -227,7 +295,51 @@ export default async function DeveloperPage({
               .limit(100)
           : Promise.resolve({ data: [], error: null }),
       ])
-      const devNames = Array.from(
+
+      const projectTaskIds = projectTasks.rows.map(t => t.id)
+      const [projectSubsRes, projectTimeRes] =
+        (activeTab === 'work' || activeTab === 'activity' || activeTab === 'overview') && db && projectTaskIds.length > 0
+          ? await Promise.all([
+              db
+                .from('submissions')
+                .select('id,task_id,title,work_date,hours,status,created_at,profiles!submissions_developer_id_fkey(full_name),tasks(title)')
+                .in('task_id', projectTaskIds)
+                .order('work_date', { ascending: false })
+                .limit(200),
+              db
+                .from('time_entries')
+                .select('id,task_id,work_date,duration_minutes,source,notes,created_at,profiles!time_entries_developer_id_fkey(full_name),tasks(title)')
+                .in('task_id', projectTaskIds)
+                .order('work_date', { ascending: false })
+                .limit(300),
+            ])
+          : [{ data: [], error: null }, { data: [], error: null }]
+
+      const activeTasks = projectTasks.rows.filter(t => t.status !== 'CANCELLED')
+      const approvedTasks = activeTasks.filter(t => t.status === 'APPROVED')
+      const progress = activeTasks.length ? Math.round((approvedTasks.length / activeTasks.length) * 100) : 0
+      const estimatedHours = activeTasks.reduce((sum, t) => sum + Number(t.estimated_hours || 0), 0)
+      const loggedHours = ((projectTimeRes.data || []) as Array<Record<string, unknown>>).reduce(
+        (sum, t) => sum + Number(t.duration_minutes || 0) / 60,
+        0,
+      )
+
+      const memberList: Array<{ id: string; name: string; jobTitle?: string; skills?: string[]; status?: string }> = []
+      const seenMemberIds = new Set<string>()
+      for (const raw of (membersRes.data || []) as Array<Record<string, unknown>>) {
+        const profile = raw.profiles as { id?: string; full_name?: string; job_title?: string; skills?: string[]; status?: string } | null
+        const memberId = String(raw.developer_id || profile?.id || '')
+        if (!memberId || seenMemberIds.has(memberId)) continue
+        seenMemberIds.add(memberId)
+        memberList.push({
+          id: memberId,
+          name: profile?.full_name || 'Project member',
+          jobTitle: profile?.job_title || undefined,
+          skills: Array.isArray(profile?.skills) ? profile.skills : undefined,
+          status: profile?.status || undefined,
+        })
+      }
+      const fallbackNames = Array.from(
         new Set(
           projectTasks.rows
             .flatMap(t => String(t.assignee_name || '').split(','))
@@ -235,12 +347,20 @@ export default async function DeveloperPage({
             .filter(Boolean),
         ),
       )
+      for (const name of fallbackNames) {
+        if (!memberList.some(m => m.name === name)) {
+          memberList.push({ id: name, name })
+        }
+      }
 
       const tabs = [
         ['overview', 'Overview'],
-        ['tasks', `My Tasks (${projectTasks.rows.length})`],
-        ['team', `Team (${devNames.length})`],
+        ['tasks', `Tasks (${projectTasks.rows.length})`],
+        ['board', 'Task Board'],
+        ['team', `Team (${memberList.length})`],
         ['vault', 'Project Vault'],
+        ['work', 'Work & Time'],
+        ['reports', 'Reports'],
         ['activity', 'Activity'],
       ] as const
 
@@ -249,7 +369,19 @@ export default async function DeveloperPage({
           <PageHeading
             title={String(record.name || 'Project')}
             description={`${String(record.code || '')} · ${String(record.client_name || 'Assigned project')}`.replace(/^ · /, '')}
+            action={
+              record.status !== 'CANCELLED'
+                ? { href: `/developer/my-tasks/new?projectId=${id}`, label: 'New task' }
+                : undefined
+            }
           />
+          {record.status !== 'CANCELLED' && (
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <Link className="btn btn-secondary" href={`/developer/projects/${id}/edit`}>
+                Edit project details
+              </Link>
+            </div>
+          )}
           <nav aria-label="Project sections" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
             {tabs.map(([tabKey, label]) => (
               <Link
@@ -274,67 +406,260 @@ export default async function DeveloperPage({
               userId={devUser.id}
               encryptionConfigured={isVaultEncryptionConfigured()}
             />
+          ) : activeTab === 'board' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="muted text-sm">Drag tasks or use the status selector to update project task progress.</p>
+                <Link className="btn btn-primary text-xs" href={`/developer/my-tasks/new?projectId=${id}`}>
+                  + New task
+                </Link>
+              </div>
+              <TaskBoard rows={projectTasks.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+            </div>
           ) : activeTab === 'tasks' ? (
-            <section className="card max-w-4xl p-6">
-              <h2 className="mb-4 font-bold">Assigned project tasks ({projectTasks.rows.length})</h2>
+            <section className="card max-w-5xl p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold">Project tasks ({projectTasks.rows.length})</h2>
+                <div className="flex flex-wrap gap-2">
+                  <Link className="btn btn-secondary text-xs" href={`/developer/projects/${id}?tab=board`}>
+                    Open task board
+                  </Link>
+                  <Link className="btn btn-primary text-xs" href={`/developer/my-tasks/new?projectId=${id}`}>
+                    + New task
+                  </Link>
+                </div>
+              </div>
               {projectTasks.rows.length === 0 ? (
-                <p className="muted text-sm">No assigned tasks for this project.</p>
+                <p className="muted text-sm">No tasks created for this project yet.</p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {projectTasks.rows.map(task => (
-                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3">
-                      <Link href={`/developer/my-tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
-                        {String(task.title)}
-                      </Link>
-                      <span className="badge">{titleCase(String(task.status || ''))}</span>
+                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                      <div className="min-w-0">
+                        <Link href={`/developer/my-tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
+                          {String(task.title)}
+                        </Link>
+                        <p className="muted text-xs">
+                          {String(task.assignee_name || 'Unassigned')}
+                          {task.deadline ? ` · Due ${formatDisplayDate(task.deadline) || String(task.deadline)}` : ''}
+                          {task.priority ? ` · ${titleCase(String(task.priority))}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="badge">{titleCase(String(task.status || ''))}</span>
+                        <Link className="text-xs font-semibold text-slate-600 hover:text-indigo-600" href={`/developer/my-tasks/${task.id}/edit`}>
+                          Edit
+                        </Link>
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
             </section>
           ) : activeTab === 'team' ? (
-            <section className="card max-w-4xl p-6 space-y-3">
-              <h2 className="font-bold">Project team</h2>
-              {devNames.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {devNames.map(name => (
-                    <span key={name} className="badge">
-                      {name}
-                    </span>
+            <section className="card max-w-4xl p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold">Project team ({memberList.length})</h2>
+                <span className="muted text-xs">Team membership is managed by Admins</span>
+              </div>
+              {memberList.length > 0 ? (
+                <ul className="divide-y divide-slate-100">
+                  {memberList.map(member => (
+                    <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div>
+                        <p className="font-semibold text-sm text-slate-900">{member.name}</p>
+                        {member.jobTitle && <p className="muted text-xs">{member.jobTitle}</p>}
+                        {member.skills && member.skills.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {member.skills.map(skill => (
+                              <span key={skill} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {member.status && <span className="badge">{titleCase(member.status)}</span>}
+                    </li>
                   ))}
-                </div>
+                </ul>
               ) : (
-                <p className="muted text-sm">Team members appear once tasks are assigned.</p>
+                <p className="muted text-sm">No project team members recorded yet.</p>
               )}
             </section>
-          ) : activeTab === 'activity' ? (
-            <section className="card max-w-4xl p-6 space-y-4">
-              <h2 className="font-bold">Project resource activity</h2>
-              {!vaultActivityRes.data || vaultActivityRes.data.length === 0 ? (
-                <p className="muted text-sm">No Project Vault activity recorded yet.</p>
-              ) : (
-                <ul className="divide-y divide-slate-100 text-sm">
-                  {(vaultActivityRes.data as Array<Record<string, unknown>>).map(item => {
-                    const actor = item.actor as { full_name?: string } | null
-                    return (
-                      <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          ) : activeTab === 'work' ? (
+            <div className="max-w-5xl space-y-6">
+              <div className="flex flex-wrap gap-2">
+                <Link className="btn btn-primary text-xs" href="/developer/submit-work">
+                  Submit task work
+                </Link>
+                <Link
+                  className="btn btn-secondary text-xs"
+                  href={`/developer/add-completed-work?projectId=${id}${record.client_id ? `&clientId=${String(record.client_id)}` : ''}`}
+                >
+                  Add completed work
+                </Link>
+                <Link className="btn btn-secondary text-xs" href="/developer/time-tracking">
+                  Log time
+                </Link>
+              </div>
+
+              <section className="card p-6">
+                <h2 className="mb-3 font-bold">
+                  Task submissions ({(projectSubsRes.data || []).length})
+                </h2>
+                {!projectSubsRes.data || projectSubsRes.data.length === 0 ? (
+                  <p className="muted text-sm">No task submissions for this project yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {(projectSubsRes.data as Array<Record<string, unknown>>).map(sub => {
+                      const dev = sub.profiles as { full_name?: string } | null
+                      const task = sub.tasks as { title?: string } | null
+                      return (
+                        <li key={String(sub.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div>
+                            <Link href={`/developer/my-submissions/${String(sub.id)}`} className="font-semibold text-indigo-600 hover:underline">
+                              {String(sub.title || '')}
+                            </Link>
+                            <p className="muted text-xs">
+                              {dev?.full_name || 'Developer'}
+                              {task?.title ? ` · ${task.title}` : ''}
+                              {` · ${String(sub.work_date || '')} · ${Number(sub.hours || 0)} h`}
+                            </p>
+                          </div>
+                          <span className="badge">{titleCase(String(sub.status || ''))}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section className="card p-6">
+                <h2 className="mb-3 font-bold">Completed work ({projectWork.rows.length})</h2>
+                {projectWork.rows.length === 0 ? (
+                  <p className="muted text-sm">No completed work entries logged for this project yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {projectWork.rows.map(work => (
+                      <li key={work.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div>
-                          <p className="font-semibold text-slate-900">{String(item.action)}</p>
+                          <Link href={`/developer/my-submissions/work_${work.id}`} className="font-semibold text-indigo-600 hover:underline">
+                            {String(work.title || '')}
+                          </Link>
                           <p className="muted text-xs">
-                            {actor?.full_name || 'User'} · {String(item.resource_type)}
+                            {String(work.developer_name || 'Developer')} · {String(work.work_date || '')} · {Number(work.hours || 0)} h
                           </p>
                         </div>
-                        <span className="muted text-xs">
-                          {formatDisplayDate(item.created_at) || String(item.created_at)}
-                        </span>
+                        <span className="badge">{titleCase(String(work.status || ''))}</span>
                       </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </section>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="card p-6">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="font-bold">Project time entries ({(projectTimeRes.data || []).length})</h2>
+                  <span className="badge">{loggedHours.toFixed(1)} h logged</span>
+                </div>
+                {!projectTimeRes.data || projectTimeRes.data.length === 0 ? (
+                  <p className="muted text-sm">No time entries logged for this project yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {(projectTimeRes.data as Array<Record<string, unknown>>).map(entry => {
+                      const dev = entry.profiles as { full_name?: string } | null
+                      const task = entry.tasks as { title?: string } | null
+                      return (
+                        <li key={String(entry.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div>
+                            <p className="font-semibold text-slate-900">{task?.title || 'Task'}</p>
+                            <p className="muted text-xs">
+                              {dev?.full_name || 'Developer'} · {String(entry.work_date || '')} · {String(entry.source || '')}
+                              {entry.notes ? ` · ${String(entry.notes)}` : ''}
+                            </p>
+                          </div>
+                          <span className="badge">{Number(entry.duration_minutes || 0)} min</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            </div>
+          ) : activeTab === 'reports' ? (
+            <ProjectReportPanel projectId={id} />
+          ) : activeTab === 'activity' ? (
+            <div className="max-w-4xl space-y-6">
+              <section className="card p-6 space-y-4">
+                <h2 className="font-bold">Project resource &amp; vault activity</h2>
+                {!vaultActivityRes.data || vaultActivityRes.data.length === 0 ? (
+                  <p className="muted text-sm">No Project Vault activity recorded yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {(vaultActivityRes.data as Array<Record<string, unknown>>).map(item => {
+                      const actor = item.actor as { full_name?: string } | null
+                      return (
+                        <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div>
+                            <p className="font-semibold text-slate-900">{String(item.action)}</p>
+                            <p className="muted text-xs">
+                              {actor?.full_name || 'Project member'} · {String(item.resource_type)}
+                            </p>
+                          </div>
+                          <span className="muted text-xs">
+                            {formatDisplayDate(item.created_at) || String(item.created_at)}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section className="card p-6 space-y-4">
+                <h2 className="font-bold">Recent project submissions &amp; work</h2>
+                {(!projectSubsRes.data || projectSubsRes.data.length === 0) && projectWork.rows.length === 0 ? (
+                  <p className="muted text-sm">No work activity recorded yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {[
+                      ...((projectSubsRes.data || []) as Array<Record<string, unknown>>).map(sub => ({
+                        id: `sub-${String(sub.id)}`,
+                        title: String(sub.title || ''),
+                        actor: ((sub.profiles as { full_name?: string } | null)?.full_name) || 'Developer',
+                        kind: 'Task submission',
+                        status: String(sub.status || ''),
+                        when: String(sub.created_at || sub.work_date || ''),
+                      })),
+                      ...projectWork.rows.map(work => ({
+                        id: `work-${work.id}`,
+                        title: String(work.title || ''),
+                        actor: String(work.developer_name || 'Developer'),
+                        kind: 'Completed work',
+                        status: String(work.status || ''),
+                        when: String(work.created_at || work.work_date || ''),
+                      })),
+                    ]
+                      .sort((a, b) => b.when.localeCompare(a.when))
+                      .slice(0, 30)
+                      .map(entry => (
+                        <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div>
+                            <p className="font-semibold text-slate-900">{entry.title}</p>
+                            <p className="muted text-xs">
+                              {entry.actor} · {entry.kind} · {titleCase(entry.status)}
+                            </p>
+                          </div>
+                          <span className="muted text-xs">{formatDisplayDate(entry.when) || entry.when}</span>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </section>
+            </div>
           ) : (
-            <div className="max-w-4xl space-y-5">
+            <div className="max-w-4xl space-y-6">
               <div className="card p-6">
                 <dl className="grid gap-5 sm:grid-cols-2">
                   {Object.entries(record)
@@ -346,12 +671,48 @@ export default async function DeveloperPage({
                       </div>
                     ))}
                 </dl>
-                <div className="mt-5">
-                  <Link href={`/developer/projects/${id}?tab=vault`} className="btn btn-primary text-xs">
-                    Open Project Vault
-                  </Link>
-                </div>
               </div>
+              <section className="card p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold">Project progress</h2>
+                    <p className="muted text-xs">
+                      {approvedTasks.length} of {activeTasks.length} active task(s) approved · {loggedHours.toFixed(1)} h logged / {estimatedHours.toFixed(1)} h estimated
+                    </p>
+                  </div>
+                  <span className="badge">{progress}%</span>
+                </div>
+                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full rounded-full bg-indigo-600" style={{ width: `${progress}%` }} />
+                </div>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="label">Project team</p>
+                    {memberList.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {memberList.map(m => (
+                          <span key={m.id} className="badge">
+                            {m.name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="muted text-sm">No project members listed yet.</p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={`/developer/projects/${id}?tab=board`} className="btn btn-secondary text-xs">
+                      Task Board
+                    </Link>
+                    <Link href={`/developer/projects/${id}?tab=reports`} className="btn btn-secondary text-xs">
+                      Reports
+                    </Link>
+                    <Link href={`/developer/projects/${id}?tab=vault`} className="btn btn-primary text-xs">
+                      Open Project Vault
+                    </Link>
+                  </div>
+                </div>
+              </section>
             </div>
           )}
         </>
@@ -359,6 +720,7 @@ export default async function DeveloperPage({
     }
 
     if (section === 'my-submissions') {
+      const devUser = await requireRole('DEVELOPER')
       const isSelfReported = id.startsWith('work_')
       const actualId = isSelfReported ? id.slice(5) : id
       if (!isDemoMode() && !z.uuid().safeParse(actualId).success) notFound()
@@ -376,8 +738,9 @@ export default async function DeveloperPage({
       }
       if (!record) notFound()
 
+      const isOwnSubmission = String(record.developer_id || '') === devUser.id
       const att = await getWorkAttachments(collection, actualId)
-      const canResubmit = record.status === 'REVISION_REQUIRED' || record.status === 'REJECTED'
+      const canResubmit = isOwnSubmission && (record.status === 'REVISION_REQUIRED' || record.status === 'REJECTED')
       const resubmitHref = isSelfReported
         ? `/developer/add-completed-work?resubmit=${actualId}`
         : `/developer/submit-work?resubmit=${actualId}`
@@ -419,7 +782,7 @@ export default async function DeveloperPage({
             parentKind={collection}
             parentId={actualId}
             initial={att.items}
-            canManage={record.status === 'PENDING_VERIFICATION'}
+            canManage={isOwnSubmission && record.status === 'PENDING_VERIFICATION'}
           />
           <div className="mt-5">
             <Link className="btn btn-secondary" href="/developer/my-submissions">
@@ -451,9 +814,17 @@ export default async function DeveloperPage({
         <PageHeading title={String(record.title)} description={`Task ${record.id}`} />
         <div className="mb-5 flex flex-wrap gap-2">
           <TaskStatusControl id={id} status={String(record.status || 'ASSIGNED')} role="DEVELOPER" />
-          <Link href={`/developer/submit-work?taskId=${id}`} className="btn btn-secondary">
+          <Link href={`/developer/my-tasks/${id}/edit`} className="btn btn-secondary">
+            Edit task
+          </Link>
+          <Link href={`/developer/submit-work?taskId=${id}`} className="btn btn-primary">
             Submit work for this task
           </Link>
+          {record.project_id ? (
+            <Link href={`/developer/projects/${String(record.project_id)}`} className="btn btn-secondary">
+              Open project
+            </Link>
+          ) : null}
         </div>
         <div className="card max-w-3xl space-y-5 p-6">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -464,6 +835,10 @@ export default async function DeveloperPage({
             <div>
               <p className="label">Client</p>
               <p className="text-sm">{String(record.client_name || '—')}</p>
+            </div>
+            <div>
+              <p className="label">Assignees</p>
+              <p className="text-sm">{String(record.assignee_name || 'Unassigned')}</p>
             </div>
             <div>
               <p className="label">Start date</p>
@@ -494,7 +869,7 @@ export default async function DeveloperPage({
           </div>
         </div>
         <section className="card mt-6 max-w-3xl p-6">
-          <h2 className="mb-3 font-bold">Your submissions for this task ({taskSubmissions.rows.length})</h2>
+          <h2 className="mb-3 font-bold">Submissions for this task ({taskSubmissions.rows.length})</h2>
           {taskSubmissions.rows.length === 0 ? (
             <p className="muted text-sm">No submissions sent for this task yet.</p>
           ) : (
@@ -506,7 +881,7 @@ export default async function DeveloperPage({
                       {String(sub.title)}
                     </Link>
                     <p className="muted text-xs">
-                      {String(sub.work_date || '')} · {String(sub.hours || '')} h
+                      {String(sub.developer_name || 'Developer')} · {String(sub.work_date || '')} · {String(sub.hours || '')} h
                     </p>
                   </div>
                   <span className="badge">{titleCase(String(sub.status || ''))}</span>
@@ -520,9 +895,10 @@ export default async function DeveloperPage({
   }
 
   if (section === 'my-submissions' || section === 'revisions') {
+    const devUser = await requireRole('DEVELOPER')
     const [assigned, selfReported] = await Promise.all([
-      list('submissions', { limit: 500 }),
-      list('completed_work', { limit: 500 }),
+      list('submissions', { limit: 500, eq: { developer_id: devUser.id } }),
+      list('completed_work', { limit: 500, eq: { developer_id: devUser.id } }),
     ])
     const rows: Entity[] = [
       ...assigned.rows,
@@ -553,16 +929,46 @@ export default async function DeveloperPage({
   }
 
   const data = await list(spec.collection, { limit: 500 })
+  let rows = data.rows
+  if (section === 'projects') {
+    const allTasks = await list('tasks', { limit: 1000 })
+    const stats = new Map<string, { total: number; approved: number }>()
+    for (const task of allTasks.rows) {
+      if (task.status === 'CANCELLED') continue
+      const pid = String(task.project_id || '')
+      const prev = stats.get(pid) || { total: 0, approved: 0 }
+      prev.total += 1
+      if (task.status === 'APPROVED') prev.approved += 1
+      stats.set(pid, prev)
+    }
+    rows = data.rows.map(project => {
+      const s = stats.get(project.id)
+      const pct = s && s.total > 0 ? Math.round((s.approved / s.total) * 100) : 0
+      return { ...project, progress: `${pct}%` } as Entity
+    })
+  }
+
   return (
     <>
-      <PageHeading title={spec.title} description={spec.description} />
+      <PageHeading
+        title={spec.title}
+        description={spec.description}
+        action={section === 'my-tasks' ? { href: '/developer/my-tasks/new', label: 'New task' } : undefined}
+      />
+      {section === 'my-tasks' && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Link className="btn btn-secondary text-xs" href="/developer/task-board">
+            Open Task Board
+          </Link>
+        </div>
+      )}
       {data.error && (
         <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
           {data.error}
         </p>
       )}
       <DataTable
-        rows={data.rows}
+        rows={rows}
         columns={spec.columns || []}
         statuses={spec.statuses}
         hrefBase={
@@ -578,11 +984,11 @@ export default async function DeveloperPage({
   )
 }
 
-async function TimeList() {
-  const data = await list('time_entries', { limit: 500 })
+async function TimeList({ developerId }: { developerId: string }) {
+  const data = await list('time_entries', { limit: 500, eq: { developer_id: developerId } })
   return (
     <>
-      <h2 className="mb-3 font-bold">Time history</h2>
+      <h2 className="mb-3 font-bold">My time history</h2>
       {data.error && (
         <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
           {data.error}
@@ -591,7 +997,7 @@ async function TimeList() {
       <DataTable
         rows={data.rows}
         columns={['task_title', 'project_name', 'work_date', 'duration_minutes', 'source', 'notes']}
-        title="Time history"
+        title="My time history"
       />
     </>
   )
