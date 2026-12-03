@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
 import { buildResetPasswordUrl, resolveBrowserOrigin } from '@/lib/site-url'
+import { establishSessionFromHash } from '@/lib/supabase/auth-callback'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 type Mode = 'login' | 'forgot' | 'reset'
@@ -60,6 +61,8 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
         if (tokenHash && otpType) {
           const { error: otpError } = await db.auth.verifyOtp({ token_hash: tokenHash, type: otpType })
           if (otpError) throw otpError
+        } else {
+          await establishSessionFromHash(db, hash)
         }
         const { data, error: sessionError } = await db.auth.getSession()
         if (sessionError) throw sessionError

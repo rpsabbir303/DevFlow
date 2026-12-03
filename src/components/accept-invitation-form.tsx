@@ -5,6 +5,7 @@ import { CheckCircle2, Eye, EyeOff, LoaderCircle, ShieldAlert } from 'lucide-rea
 import { toast } from 'sonner'
 import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
+import { establishSessionFromHash } from '@/lib/supabase/auth-callback'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 interface VerifiedInvite {
@@ -57,15 +58,13 @@ export function AcceptInvitationForm() {
         } else if (authCode) {
           const { error: codeError } = await db.auth.exchangeCodeForSession(authCode)
           if (codeError) throw codeError
+        } else {
+          // Admin invitations return an implicit-flow session in the URL hash, which the
+          // PKCE browser client does not consume on its own.
+          await establishSessionFromHash(db, hash)
         }
 
-        // Wait briefly for implicit hash session detection if present
-        let { data: sessionData } = await db.auth.getSession()
-        if (!sessionData.session && window.location.hash.includes('access_token=')) {
-          await new Promise(resolve => setTimeout(resolve, 250))
-          const retry = await db.auth.getSession()
-          sessionData = retry.data
-        }
+        const { data: sessionData } = await db.auth.getSession()
 
         // Remove sensitive auth tokens from browser URL/history after verification
         if (window.location.hash || tokenHash || authCode) {
