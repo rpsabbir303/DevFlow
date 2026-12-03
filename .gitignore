@@ -1,10 +1,7 @@
 node_modules
 .npm-cache
 .next
-.env
-.env.local
-.env.*.local
-.env*.bak
+.env*
 !.env.example
 .vercel
 coverage
