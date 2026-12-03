@@ -12,6 +12,7 @@ import {
   normalizeInviteEmail,
   type DeveloperInvitation,
 } from '@/lib/invitations'
+import { resolveAppOrigin, SiteUrlConfigError } from '@/lib/site-url'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
 
@@ -92,7 +93,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const invitationId = randomUUID()
   const invitedAt = now.toISOString()
   const expiresAt = computeInvitationExpiry(now)
-  const redirectTo = buildAcceptInvitationUrl(request.nextUrl.origin, invitationId)
+  let redirectTo: string
+  try {
+    redirectTo = buildAcceptInvitationUrl(resolveAppOrigin(request.nextUrl.origin), invitationId)
+  } catch (error) {
+    if (error instanceof SiteUrlConfigError) {
+      return NextResponse.json({ error: error.message }, { status: 503 })
+    }
+    throw error
+  }
 
   const delivery = await deliverSupabaseInvitationEmail(admin, {
     email: normalizedEmail,

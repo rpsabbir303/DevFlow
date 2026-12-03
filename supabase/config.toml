@@ -19,6 +19,10 @@ enabled = true
 file_size_limit = "25MiB"
 
 [auth]
+# Local-development values only. The hosted production project uses
+# site_url = https://devflow-eight-umber.vercel.app and a redirect allowlist containing
+# /accept-invitation and /reset-password on that origin (see README). Do NOT `supabase config push`
+# this file to production.
 enabled = true
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/reset-password", "http://localhost:3000/accept-invitation"]

@@ -261,10 +261,7 @@ export function validateInvitationAcceptance(params: {
   return { valid: true, invitation: latestInvitation }
 }
 
-export function buildAcceptInvitationUrl(origin: string, invitationId: string): string {
-  const cleanOrigin = origin.replace(/\/+$/, '')
-  return `${cleanOrigin}/accept-invitation?invitation_id=${encodeURIComponent(invitationId)}`
-}
+export { buildAcceptInvitationUrl } from './site-url'
 
 const SENSITIVE_DETAIL_KEYS = new Set(['token', 'token_hash', 'access_token', 'refresh_token', 'password', 'secret', 'code'])
 

@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
+import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
+import { buildResetPasswordUrl, resolveBrowserOrigin } from '@/lib/site-url'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 type Mode = 'login' | 'forgot' | 'reset'
@@ -30,7 +32,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
       window.location.replace(`/accept-invitation${window.location.search}${window.location.hash}`)
       return
     }
-    const linkError = search.get('error_description') || hash.get('error_description') || search.get('error') || hash.get('error')
+    const linkError = describeAuthLinkError(readAuthLinkError(search, hash), 'recovery')
 
     const db = supabaseBrowser()
     const {
@@ -47,7 +49,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
       await Promise.resolve()
       if (!active) return
       if (linkError) {
-        setError(linkError)
+        setError(linkError.message)
         setSessionReady(false)
         setVerifying(false)
         return
@@ -110,7 +112,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
       const db = supabaseBrowser()
       if (mode === 'forgot') {
         const { error: resetError } = await db.auth.resetPasswordForEmail(trimmedEmail, {
-          redirectTo: `${location.origin}/reset-password`,
+          redirectTo: buildResetPasswordUrl(resolveBrowserOrigin(location.origin)),
         })
         if (resetError) throw resetError
         setDone(true)

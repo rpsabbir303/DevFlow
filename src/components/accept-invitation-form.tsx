@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
+import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
@@ -32,22 +33,15 @@ export function AcceptInvitationForm() {
     const search = new URLSearchParams(window.location.search)
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
     const invitationId = search.get('invitation_id')
-    const linkError =
-      search.get('error_description') ||
-      hash.get('error_description') ||
-      search.get('error') ||
-      hash.get('error')
+    const linkError = describeAuthLinkError(readAuthLinkError(search, hash), 'invitation')
 
     const db = supabaseBrowser()
 
     async function verifyInvitation() {
       if (linkError) {
         if (!active) return
-        const friendly = /expired|invalid/i.test(linkError)
-          ? 'This invitation link is invalid or has expired. Ask an administrator to resend your invitation.'
-          : linkError
-        setError(friendly)
-        setErrorCode('expired')
+        setError(linkError.message)
+        setErrorCode(linkError.kind === 'expired' ? 'expired' : 'invalid')
         setVerifying(false)
         return
       }
