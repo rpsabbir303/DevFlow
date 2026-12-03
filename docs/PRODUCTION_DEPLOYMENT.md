@@ -39,28 +39,41 @@ Never print, commit, or share secret values.
 | `PROJECT_VAULT_ENCRYPTION_KEYS_JSON` | **Server Secret** | Optional JSON map of retired key IDs during key rotation |
 | `NEXT_PUBLIC_DEMO_MODE` | Public | Must be `false` in staging & production |
 
-### B. GitHub Actions Repository / Environment Secrets
+### B. GitHub Actions secrets and environments
 
-Configure under **GitHub Repository → Settings → Environments (`staging`, `production`) & Secrets**:
+Create the `production` and `staging` environments at **Repository Settings → Environments**. Add environment secrets inside the matching environment. A shared `SUPABASE_ACCESS_TOKEN` can instead be added at **Repository Settings → Secrets and variables → Actions → Repository secrets**. Repository secrets are available to both jobs; environment secrets are available only to jobs that declare that environment and take precedence over repository secrets with the same name. Use environment secrets for project-specific credentials so staging cannot inherit production credentials by accident. The names below exactly match the `${{ secrets.NAME }}` references in the workflows.
 
-| Secret Name | Scope | Purpose |
+| Production job (`environment: production`) | GitHub scope | Use |
 |---|---|---|
-| `SUPABASE_ACCESS_TOKEN` | Repo / Env | Supabase Personal Access Token (`sbp_...`) for CLI & read-only catalog/backup verification |
-| `SUPABASE_PROJECT_REF` | `production` | Production 20-char Supabase project reference ID |
-| `SUPABASE_DB_PASSWORD` | `production` | Production Postgres password for `supabase db push` |
-| `NEXT_PUBLIC_SUPABASE_URL` | `production` | Production Supabase URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `production` | Production Supabase anon/publishable key |
-| `SUPABASE_SERVICE_ROLE_KEY` | `production` | Production service role key (used by verification probes only) |
-| `PROJECT_VAULT_ENCRYPTION_KEY` | `production` | Production Vault AES-256-GCM key |
-| `SUPABASE_STAGING_PROJECT_REF` | `staging` | Staging Supabase project reference ID |
-| `SUPABASE_STAGING_DB_PASSWORD` | `staging` | Staging Postgres password |
-| `SUPABASE_STAGING_URL` | `staging` | Staging Supabase URL |
-| `SUPABASE_STAGING_ANON_KEY` | `staging` | Staging anon key |
-| `SUPABASE_STAGING_SERVICE_ROLE_KEY` | `staging` | Staging service role key |
-| `STAGING_PROJECT_VAULT_ENCRYPTION_KEY` | `staging` | Separate non-production AES-256-GCM key for staging |
-| `VERCEL_TOKEN` | Optional | Enables explicit post-migration Vercel deploy from GitHub Actions |
-| `VERCEL_ORG_ID` | Optional | Vercel organization/team ID |
-| `VERCEL_PROJECT_ID` | Optional | Vercel project ID |
+| `SUPABASE_ACCESS_TOKEN` | `production` Environment or shared Repository secret | Supabase CLI and backup/catalog checks. **Explicitly checked.** |
+| `SUPABASE_PROJECT_REF` | `production` Environment secret | Production project reference. **Explicitly checked.** |
+| `NEXT_PUBLIC_SUPABASE_URL` | `production` Environment secret | Production project URL. **Explicitly checked.** |
+| `SUPABASE_DB_PASSWORD` | `production` Environment secret | Migration authentication when required by the CLI. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `production` Environment secret | Production verification probes. |
+| `SUPABASE_SERVICE_ROLE_KEY` | `production` Environment secret | Production verification probes. |
+| `PROJECT_VAULT_ENCRYPTION_KEY` | `production` Environment secret | Vault configuration verification; use the production key. |
+
+`Check production secrets availability` fails if **any** of `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, or `NEXT_PUBLIC_SUPABASE_URL` is empty. Configure those three exact names in GitHub Settings to resolve that failure. The remaining entries are also referenced by the job; the first gate does not validate them all, so a later step can still fail if its required credential is absent. The backup check, migration safety checks, and live verification remain required.
+
+| Staging job (`environment: staging`) | GitHub scope | Use |
+|---|---|---|
+| `SUPABASE_ACCESS_TOKEN` | `staging` Environment or shared Repository secret | Supabase CLI. Remote staging migration is skipped when this or the staging project ref is empty. |
+| `SUPABASE_STAGING_PROJECT_REF` | `staging` Environment secret | Staging project reference; controls the remote migration gate. |
+| `SUPABASE_STAGING_DB_PASSWORD` | `staging` Environment secret | Staging migration authentication when required by the CLI. |
+| `SUPABASE_STAGING_URL` | `staging` Environment secret | Staging project URL for verification. |
+| `SUPABASE_STAGING_ANON_KEY` | `staging` Environment secret | Staging verification probes. |
+| `SUPABASE_STAGING_SERVICE_ROLE_KEY` | `staging` Environment secret | Staging verification probes. |
+| `STAGING_PROJECT_VAULT_ENCRYPTION_KEY` | `staging` Environment secret | Separate staging Vault key; mapped to `PROJECT_VAULT_ENCRYPTION_KEY` inside the job. |
+
+The staging job runs only on pushes to `staging`, after quality gates pass. Pull requests run quality gates without entering either GitHub Environment or reading these secrets. The workflow checks only `SUPABASE_ACCESS_TOKEN` and `SUPABASE_STAGING_PROJECT_REF` before deciding whether to run remote staging migration and type verification. Configure all staging entries for the full remote pipeline; a skipped step does not mean the staging database was verified.
+
+| Vercel CLI deployment secret | GitHub scope | Use |
+|---|---|---|
+| `VERCEL_TOKEN` | `production` and/or `staging` Environment, or shared Repository secret | Enables explicit Production or Preview deployment from that job. |
+| `VERCEL_ORG_ID` | Same scope as the token for each enabled job | Vercel team/account ID for noninteractive CLI project linking. |
+| `VERCEL_PROJECT_ID` | Same scope as the token for each enabled job | Vercel project ID for noninteractive CLI project linking. |
+
+For GitHub Actions Vercel deployment, configure **all three** Vercel secrets together in the applicable environment. The Production deployment runs only after database migration and live verification succeed, and only when `VERCEL_TOKEN` is present and `dry_run_only` is false. Without `VERCEL_TOKEN`, the workflow explicitly leaves deployment to Vercel Git integration or a manual deploy. Vercel application variables in section A are configured separately in the Vercel Dashboard; GitHub Actions secrets do not populate them automatically.
 
 ## 3. One-Time Setup Checklist
 
