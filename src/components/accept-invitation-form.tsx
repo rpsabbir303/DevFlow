@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
+import { describeAuthLinkError, EXPIRED_INVITATION_MESSAGE, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
-import { establishSessionFromHash } from '@/lib/supabase/auth-callback'
+import { establishAuthCallbackSession } from '@/lib/supabase/auth-callback'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 interface VerifiedInvite {
@@ -49,22 +49,9 @@ export function AcceptInvitationForm() {
 
       try {
         const tokenHash = search.get('token_hash')
-        const otpType = search.get('type') as 'invite' | 'recovery' | 'email' | null
         const authCode = search.get('code')
 
-        if (tokenHash && otpType) {
-          const { error: otpError } = await db.auth.verifyOtp({ token_hash: tokenHash, type: otpType })
-          if (otpError) throw otpError
-        } else if (authCode) {
-          const { error: codeError } = await db.auth.exchangeCodeForSession(authCode)
-          if (codeError) throw codeError
-        } else {
-          // Admin invitations return an implicit-flow session in the URL hash, which the
-          // PKCE browser client does not consume on its own.
-          await establishSessionFromHash(db, hash)
-        }
-
-        const { data: sessionData } = await db.auth.getSession()
+        const { session } = await establishAuthCallbackSession(db, search, hash)
 
         // Remove sensitive auth tokens from browser URL/history after verification
         if (window.location.hash || tokenHash || authCode) {
@@ -74,8 +61,10 @@ export function AcceptInvitationForm() {
           window.history.replaceState({}, '', cleanUrl)
         }
 
-        if (!sessionData.session) {
-          throw new Error('Your invitation link is missing, invalid, or expired. Ask an administrator to resend your invitation.')
+        if (!session) {
+          setErrorCode('expired')
+          setError(EXPIRED_INVITATION_MESSAGE)
+          return
         }
 
         const qs = invitationId ? `?invitation_id=${encodeURIComponent(invitationId)}` : ''
@@ -105,11 +94,13 @@ export function AcceptInvitationForm() {
         })
       } catch (err) {
         if (!active) return
-        setErrorCode('invalid')
+        const raw = err instanceof Error ? err.message : ''
+        const looksExpired = /expired|otp_expired|invalid|code verifier|flow state/i.test(raw)
+        setErrorCode(looksExpired ? 'expired' : 'invalid')
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to verify your invitation link. Ask an administrator to resend it.',
+          looksExpired
+            ? EXPIRED_INVITATION_MESSAGE
+            : raw || 'Unable to verify your invitation link. Ask an administrator to resend it.',
         )
       } finally {
         if (active) setVerifying(false)

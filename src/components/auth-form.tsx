@@ -4,10 +4,10 @@ import Link from 'next/link'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { describeAuthLinkError, readAuthLinkError } from '@/lib/auth-link-errors'
+import { describeAuthLinkError, EXPIRED_RECOVERY_MESSAGE, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
 import { buildResetPasswordUrl, resolveBrowserOrigin } from '@/lib/site-url'
-import { establishSessionFromHash } from '@/lib/supabase/auth-callback'
+import { establishAuthCallbackSession } from '@/lib/supabase/auth-callback'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 type Mode = 'login' | 'forgot' | 'reset'
@@ -57,26 +57,27 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
       }
       try {
         const tokenHash = search.get('token_hash')
-        const otpType = search.get('type') as 'recovery' | 'invite' | 'email' | null
-        if (tokenHash && otpType) {
-          const { error: otpError } = await db.auth.verifyOtp({ token_hash: tokenHash, type: otpType })
-          if (otpError) throw otpError
-        } else {
-          await establishSessionFromHash(db, hash)
+        const authCode = search.get('code')
+        const { session } = await establishAuthCallbackSession(db, search, hash)
+        if (window.location.hash || tokenHash || authCode) {
+          window.history.replaceState({}, '', '/reset-password')
         }
-        const { data, error: sessionError } = await db.auth.getSession()
-        if (sessionError) throw sessionError
         if (!active) return
-        if (data.session) {
+        if (session) {
           setSessionReady(true)
         } else {
           setSessionReady(false)
-          setError('Your password reset link is missing or expired. Request a new reset link.')
+          setError(EXPIRED_RECOVERY_MESSAGE)
         }
       } catch (err) {
         if (!active) return
         setSessionReady(false)
-        setError(err instanceof Error ? err.message : 'Unable to verify recovery link.')
+        const raw = err instanceof Error ? err.message : ''
+        setError(
+          /expired|otp_expired|invalid|code verifier|flow state/i.test(raw)
+            ? EXPIRED_RECOVERY_MESSAGE
+            : raw || 'Unable to verify recovery link.',
+        )
       } finally {
         if (active) setVerifying(false)
       }

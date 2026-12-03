@@ -40,9 +40,17 @@ describe('parseSiteOrigin', () => {
 })
 
 describe('resolveAppOrigin', () => {
-  it('production redirect: uses the canonical URL and ignores the request origin', () => {
-    const env = { NEXT_PUBLIC_SITE_URL: PROD, VERCEL: '1', VERCEL_ENV: 'production' }
+  it('production redirect: uses the canonical URL and ignores request, preview, and temporary deployment origins', () => {
+    const env = {
+      NEXT_PUBLIC_SITE_URL: PROD,
+      VERCEL: '1',
+      VERCEL_ENV: 'production',
+      VERCEL_URL: 'devflow-4k44c4iu2-rpsabbirahmed-gmailcoms-projects.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'devflow-five-tau.vercel.app',
+    }
     expect(resolveAppOrigin('http://localhost:3000', env)).toBe(PROD)
+    expect(resolveAppOrigin('https://devflow-4k44c4iu2-rpsabbirahmed-gmailcoms-projects.vercel.app', env)).toBe(PROD)
+    expect(resolveAppOrigin('https://devflow-five-tau.vercel.app', env)).toBe(PROD)
     expect(resolveAppOrigin('https://attacker.example', env)).toBe(PROD)
     expect(buildAcceptInvitationUrl(resolveAppOrigin(null, env), INVITATION_ID)).toBe(
       `${PROD}/accept-invitation?invitation_id=${INVITATION_ID}`,
