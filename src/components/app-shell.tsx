@@ -25,9 +25,45 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { isDemoMode } from '@/lib/config'
-import { supabaseBrowser } from '@/lib/supabase/browser'
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ size?: number }> }
+
+function HoverPrefetchNavLink({
+  href,
+  active,
+  title,
+  onClick,
+  className,
+  children,
+}: {
+  href: string
+  active: boolean
+  title: string
+  onClick?: () => void
+  className: string
+  children: React.ReactNode
+}) {
+  const [shouldPrefetch, setShouldPrefetch] = useState(false)
+  return (
+    <Link
+      href={href}
+      prefetch={active ? false : shouldPrefetch ? null : false}
+      onMouseEnter={() => {
+        if (!active && !shouldPrefetch) setShouldPrefetch(true)
+      }}
+      onFocus={() => {
+        if (!active && !shouldPrefetch) setShouldPrefetch(true)
+      }}
+      title={title}
+      aria-label={title}
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={className}
+    >
+      {children}
+    </Link>
+  )
+}
 
 const admin: NavItem[] = (
   [
@@ -96,6 +132,7 @@ export function AppShell({
 
   async function logout() {
     try {
+      const { supabaseBrowser } = await import('@/lib/supabase/browser')
       await supabaseBrowser().auth.signOut()
     } finally {
       router.push('/login')
@@ -127,12 +164,11 @@ export function AppShell({
             const active = path === href || path.startsWith(`${href}/`)
             const isNotifications = label === 'Notifications' && unreadCount > 0
             return (
-              <Link
+              <HoverPrefetchNavLink
                 key={href}
                 href={href}
+                active={active}
                 title={label}
-                aria-label={label}
-                aria-current={active ? 'page' : undefined}
                 onClick={() => setOpen(false)}
                 className={`nav-link ${active ? 'active' : ''} ${collapsed ? 'lg:justify-center' : ''}`}
               >
@@ -143,7 +179,7 @@ export function AppShell({
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
-              </Link>
+              </HoverPrefetchNavLink>
             )
           })}
         </nav>

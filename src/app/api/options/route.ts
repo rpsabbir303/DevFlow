@@ -20,15 +20,21 @@ export async function GET(request: Request) {
   const needsTasks = !kind || kind === 'submissions' || kind === 'time_entries'
 
   const [clients, projects, tasks, memberRows] = await Promise.all([
-    needsClients ? list('clients', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+    needsClients
+      ? list('clients', { limit: 500, select: 'id,name,status', order: 'name', ascending: true, includeCount: false })
+      : Promise.resolve({ rows: [], total: 0, error: undefined }),
     needsProjects && taskForm && db
       ? db.from('projects').select('id,name,client_id,status').order('name').limit(500)
           .then(({ data, error }) => ({ rows: data || [], total: data?.length || 0, error: error?.message }))
-      : needsProjects ? list('projects', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+      : needsProjects
+        ? list('projects', { limit: 500, select: 'id,name,client_id,status', order: 'name', ascending: true, includeCount: false })
+        : Promise.resolve({ rows: [], total: 0, error: undefined }),
     needsTasks && kind && db
       ? db.from('tasks').select('id,title,project_id,status').order('title').limit(500)
           .then(({ data, error }) => ({ rows: data || [], total: data?.length || 0, error: error?.message }))
-      : needsTasks ? list('tasks', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+      : needsTasks
+        ? list('tasks', { limit: 500, select: 'id,title,project_id,status', order: 'title', ascending: true, includeCount: false })
+        : Promise.resolve({ rows: [], total: 0, error: undefined }),
     db && user.role === 'ADMIN' && (taskForm || !kind)
       ? db
           .from('project_members')

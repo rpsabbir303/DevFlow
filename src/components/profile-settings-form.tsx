@@ -5,7 +5,6 @@ import { Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { isDemoMode } from '@/lib/config'
 import { formatDisplayDate } from '@/lib/dates'
-import { supabaseBrowser } from '@/lib/supabase/browser'
 import { titleCase } from '@/config/pages'
 
 export function ProfileSettingsForm({
@@ -108,6 +107,7 @@ export function ProfileSettingsForm({
     }
     setBusyPassword(true)
     try {
+      const { supabaseBrowser } = await import('@/lib/supabase/browser')
       const { error } = await supabaseBrowser().auth.updateUser({ password: newPassword })
       if (error) throw error
       setNewPassword('')

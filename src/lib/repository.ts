@@ -124,9 +124,11 @@ export async function list(collection: Collection, query: Query = {}): Promise<P
   if (!db) {
     return { rows: [], total: 0, error: 'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.' }
   }
+  const selectColumns = query.select || (collection === 'tasks' ? taskListSelection : selections[collection])
+  const countOption = query.includeCount === false ? undefined : ({ count: 'exact' as const })
   let request = db
     .from(collection)
-    .select(collection === 'tasks' ? taskListSelection : selections[collection], { count: 'exact' })
+    .select(selectColumns, countOption)
     .range((page - 1) * limit, page * limit - 1)
     .order(query.order || 'created_at', { ascending: query.ascending ?? false })
   if (query.eq) {
@@ -139,7 +141,7 @@ export async function list(collection: Collection, query: Query = {}): Promise<P
   const { data, count, error } = await request
   return {
     rows: (data || []).map(raw => flatten(collection, raw as unknown as Record<string, unknown>)),
-    total: count || 0,
+    total: count ?? (data?.length || 0),
     error: formatDatabaseError(error),
   }
 }

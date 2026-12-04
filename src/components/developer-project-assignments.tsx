@@ -20,7 +20,7 @@ import { SearchableMultiSelect, type SelectableItem } from '@/components/searcha
 type Payload = {
   developer_status: string
   memberships: DeveloperMembershipRow[]
-  projects: AssignableProject[]
+  projects?: AssignableProject[]
 }
 
 type PendingRelease = { nextIds: string[]; names: string[]; total: number }
@@ -29,11 +29,20 @@ type PendingRelease = { nextIds: string[]; names: string[]; total: number }
  * Admin-only panel on the developer details page: lists the developer's projects and
  * lets the Admin assign / remove project memberships through set_developer_projects.
  */
-export function DeveloperProjectAssignments({ developerId, developerName }: { developerId: string; developerName: string }) {
+export function DeveloperProjectAssignments({
+  developerId,
+  developerName,
+  initialData,
+}: {
+  developerId: string
+  developerName: string
+  initialData?: Payload
+}) {
   const router = useRouter()
   const demo = isDemoMode()
-  const [data, setData] = useState<Payload | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<Payload | null>(initialData ?? null)
+  const [loading, setLoading] = useState(!initialData)
+  const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -46,6 +55,7 @@ export function DeveloperProjectAssignments({ developerId, developerName }: { de
   const reload = useCallback(() => setVersion(value => value + 1), [])
 
   useEffect(() => {
+    if (initialData && version === 0) return
     let active = true
     loadJson<Payload>(`/api/developers/${developerId}/projects`)
       .then(payload => {
@@ -62,7 +72,7 @@ export function DeveloperProjectAssignments({ developerId, developerName }: { de
     return () => {
       active = false
     }
-  }, [developerId, version])
+  }, [developerId, version, initialData])
 
   const memberships = useMemo(() => data?.memberships ?? [], [data])
   const developerActive = data?.developer_status === 'ACTIVE'
@@ -84,6 +94,23 @@ export function DeveloperProjectAssignments({ developerId, developerName }: { de
     setPendingRelease(null)
     setSaveError('')
     setPickerOpen(true)
+    if (data && data.projects === undefined && !candidatesLoading) {
+      setCandidatesLoading(true)
+      loadJson<{ projects: AssignableProject[] }>(`/api/developers/${developerId}/projects?scope=candidates`)
+        .then(payload => {
+          const memberIds = new Set(memberships.map(m => m.project_id))
+          const filteredProjects = (payload.projects || []).filter(
+            row => row.status !== 'CANCELLED' || memberIds.has(row.id),
+          )
+          setData(prev => (prev ? { ...prev, projects: filteredProjects } : prev))
+        })
+        .catch(err => {
+          setSaveError(err instanceof Error ? err.message : 'Could not load assignable projects')
+        })
+        .finally(() => {
+          setCandidatesLoading(false)
+        })
+    }
   }
 
   function closeAll() {
@@ -256,7 +283,7 @@ export function DeveloperProjectAssignments({ developerId, developerName }: { de
               <button type="button" className="btn btn-secondary" disabled={busy} onClick={closeAll}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-primary" disabled={busy || loading} onClick={() => submitSelection(selected)}>
+              <button type="button" className="btn btn-primary" disabled={busy || loading || candidatesLoading} onClick={() => submitSelection(selected)}>
                 {busy ? 'Saving...' : 'Save assignments'}
               </button>
             </>
@@ -281,7 +308,7 @@ export function DeveloperProjectAssignments({ developerId, developerName }: { de
               items={items}
               selected={selected}
               onChange={setSelected}
-              loading={loading}
+              loading={loading || candidatesLoading}
               disabled={false}
               searchLabel="Search projects"
               searchPlaceholder="Search by project name or code"

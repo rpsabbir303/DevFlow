@@ -14,20 +14,33 @@ type Timer = {
 }
 type Option = { id: string; label: string }
 
-export function WorkTimer() {
+export function WorkTimer({
+  initialTimer = undefined,
+  initialServerTime,
+  initialTasks,
+}: {
+  initialTimer?: Timer | null
+  initialServerTime?: string
+  initialTasks?: Option[]
+} = {}) {
   const router = useRouter()
   const demo = isDemoMode()
-  const [timer, setTimer] = useState<Timer | null>(null)
-  const [tasks, setTasks] = useState<Option[]>([])
+  const hasInitialData = initialTasks !== undefined
+  const [timer, setTimer] = useState<Timer | null>(initialTimer ?? null)
+  const [tasks, setTasks] = useState<Option[]>(initialTasks ?? [])
   const [taskId, setTaskId] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [offsetMs, setOffsetMs] = useState(0)
+  const [offsetMs, setOffsetMs] = useState(() => {
+    if (!initialServerTime) return 0
+    const parsed = Date.parse(initialServerTime)
+    return Number.isNaN(parsed) ? 0 : parsed - Date.now()
+  })
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    if (demo) return
+    if (demo || hasInitialData) return
     let active = true
     Promise.all([
       fetch('/api/timer').then(async r => {
@@ -35,7 +48,7 @@ export function WorkTimer() {
         if (!r.ok) throw new Error(data.error || 'Could not load timer')
         return data
       }),
-      fetch('/api/options').then(async r => {
+      fetch('/api/options?kind=time_entries').then(async r => {
         const data = (await r.json().catch(() => ({}))) as { task_id?: Option[]; error?: string }
         if (!r.ok) throw new Error(data.error || 'Could not load tasks')
         return data
@@ -57,7 +70,7 @@ export function WorkTimer() {
     return () => {
       active = false
     }
-  }, [demo])
+  }, [demo, hasInitialData])
 
   useEffect(() => {
     if (timer?.state !== 'RUNNING') return

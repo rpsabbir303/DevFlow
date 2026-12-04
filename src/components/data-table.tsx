@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   flexRender,
@@ -18,24 +18,43 @@ import { formatDisplayDate } from '@/lib/dates'
 
 type Props = { rows: Entity[]; columns: string[]; hrefBase?: string; statuses?: string[]; title?: string }
 
-const matchRow: FilterFn<Entity> = (row, _columnId, filterValue) => {
-  const query = String(filterValue || '').trim().toLowerCase()
-  if (!query) return true
-  return Object.entries(row.original).some(([key, value]) => {
-    if (value == null) return false
-    const raw = String(value).toLowerCase()
-    if (raw.includes(query)) return true
+function buildRowSearchText(row: Entity): string {
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(row)) {
+    if (value == null) continue
+    const str = String(value)
+    parts.push(str.toLowerCase())
     if (key === 'status' || key === 'priority') {
-      return titleCase(String(value)).toLowerCase().includes(query)
+      parts.push(titleCase(str).toLowerCase())
     }
-    return false
-  })
+  }
+  return parts.join('\u0000')
 }
 
 export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Props) {
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [status, setStatus] = useState('')
   const [sorting, setSorting] = useState<SortingState>([])
+
+  const searchIndex = useMemo(() => {
+    const map = new WeakMap<Entity, string>()
+    for (const row of rows) {
+      map.set(row, buildRowSearchText(row))
+    }
+    return map
+  }, [rows])
+
+  const matchRow = useMemo<FilterFn<Entity>>(
+    () => (row, _columnId, filterValue) => {
+      const query = String(filterValue || '').trim().toLowerCase()
+      if (!query) return true
+      const indexed = searchIndex.get(row.original)
+      if (indexed !== undefined) return indexed.includes(query)
+      return buildRowSearchText(row.original).includes(query)
+    },
+    [searchIndex],
+  )
 
   const definitions = useMemo<ColumnDef<Entity>[]>(
     () => [
@@ -102,7 +121,7 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
   const table = useReactTable({
     data: filtered,
     columns: definitions,
-    state: { globalFilter: search, sorting },
+    state: { globalFilter: deferredSearch, sorting },
     globalFilterFn: matchRow,
     onGlobalFilterChange: setSearch,
     onSortingChange: setSorting,

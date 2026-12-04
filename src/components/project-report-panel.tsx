@@ -3,60 +3,25 @@ import { useEffect, useState } from 'react'
 import { Download, FileBarChart, RefreshCw } from 'lucide-react'
 import { titleCase } from '@/config/pages'
 import { isDemoMode } from '@/lib/config'
+import type { ProjectReportData } from '@/lib/project-report-server'
 
-interface ProjectReportData {
-  project: {
-    id: string
-    name: string
-    code: string
-    type: string
-    status: string
-    priority: string
-    start_date: string | null
-    due_date: string | null
-    client_name: string
-  }
-  period: string
-  summary: {
-    total_tasks: number
-    approved_tasks: number
-    in_progress_tasks: number
-    revision_tasks: number
-    completion_pct: number
-    estimated_hours: number
-    logged_hours: number
-    approved_work_items: number
-    pending_work_items: number
-    approved_hours: number
-  }
-  developer_breakdown: Array<{
-    developer: string
-    approved_items: number
-    approved_hours: number
-    total_items: number
-  }>
-  work_items: Array<{
-    id: string
-    source: 'submission' | 'completed_work'
-    title: string
-    description: string
-    developer: string
-    work_date: string
-    hours: number
-    status: string
-  }>
-}
-
-export function ProjectReportPanel({ projectId }: { projectId: string }) {
+export function ProjectReportPanel({
+  projectId,
+  initialData = null,
+}: {
+  projectId: string
+  initialData?: ProjectReportData | null
+}) {
   const demo = isDemoMode()
   const [period, setPeriod] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
-  const [loading, setLoading] = useState(!demo)
+  const [loading, setLoading] = useState(!demo && !initialData)
   const [error, setError] = useState('')
-  const [data, setData] = useState<ProjectReportData | null>(null)
+  const [data, setData] = useState<ProjectReportData | null>(initialData)
 
   useEffect(() => {
     if (demo) return
+    if (initialData && period === '' && refreshTick === 0) return
     let active = true
     const qs = period ? `?period=${encodeURIComponent(period)}` : ''
     fetch(`/api/projects/${projectId}/report${qs}`)
@@ -80,7 +45,7 @@ export function ProjectReportPanel({ projectId }: { projectId: string }) {
     return () => {
       active = false
     }
-  }, [demo, period, projectId, refreshTick])
+  }, [demo, initialData, period, projectId, refreshTick])
 
   if (demo) {
     return (

@@ -5,9 +5,16 @@ import { currentUser, type AuthUser } from '@/lib/auth'
 import { supabaseServer } from '@/lib/supabase/server'
 import { sanitizeStorageFileName } from '@/lib/supabase/storage'
 import {
+  canPreviewMimeType,
+  MASKED_SECRET_VALUE,
   VAULT_DOCUMENT_BUCKET,
   VAULT_DOCUMENT_MAX_BYTES,
   VAULT_DOCUMENT_MIME_TYPES,
+  type VaultActivityItem,
+  type VaultCredentialSummary,
+  type VaultDocumentItem,
+  type VaultEnvVarItem,
+  type VaultLinkItem,
 } from './constants'
 
 export interface AuthorizedVaultContext {
@@ -215,4 +222,206 @@ export async function createVaultDocumentSignedUrl(
     .createSignedUrl(storagePath, expiresInSeconds)
   if (error || !data?.signedUrl) return null
   return data.signedUrl
+}
+
+export type VaultBundleSection = 'credentials' | 'env-vars' | 'documents' | 'links' | 'activity'
+
+export interface VaultBundleData {
+  credentials?: VaultCredentialSummary[]
+  variables?: VaultEnvVarItem[]
+  documents?: VaultDocumentItem[]
+  links?: VaultLinkItem[]
+  activity?: VaultActivityItem[]
+  error?: { code?: string; message?: string }
+}
+
+const ALL_VAULT_SECTIONS: VaultBundleSection[] = ['credentials', 'env-vars', 'documents', 'links', 'activity']
+
+/**
+ * Loads masked Project Vault metadata & activity in a single parallel batch using the
+ * caller's RLS-enforced Supabase client. NEVER selects encrypted_payload or encrypted_value.
+ */
+export async function loadProjectVaultBundle(
+  db: SupabaseClient,
+  projectId: string,
+  sections: VaultBundleSection[] = ALL_VAULT_SECTIONS,
+  activityLimit = 100,
+): Promise<VaultBundleData> {
+  const wanted = new Set(sections)
+  const [credRes, envRes, docRes, linkRes, actRes] = await Promise.all([
+    wanted.has('credentials')
+      ? db
+          .from('project_credentials')
+          .select(
+            'id,project_id,name,category,account_url,notes,tags,secret_field_names,created_by,updated_by,created_at,updated_at,creator:profiles!project_credentials_created_by_fkey(full_name),updater:profiles!project_credentials_updated_by_fkey(full_name)',
+          )
+          .eq('project_id', projectId)
+          .order('updated_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: null, error: null }),
+    wanted.has('env-vars')
+      ? db
+          .from('project_environment_variables')
+          .select(
+            'id,project_id,environment,env_key,plain_value,is_secret,description,created_by,updated_by,created_at,updated_at,creator:profiles!project_environment_variables_created_by_fkey(full_name),updater:profiles!project_environment_variables_updated_by_fkey(full_name)',
+          )
+          .eq('project_id', projectId)
+          .order('environment', { ascending: true })
+          .order('env_key', { ascending: true })
+          .limit(1000)
+      : Promise.resolve({ data: null, error: null }),
+    wanted.has('documents')
+      ? db
+          .from('project_documents')
+          .select(
+            'id,project_id,name,category,description,tags,file_name,size_bytes,content_type,uploaded_by,created_at,updated_at,uploader:profiles!project_documents_uploaded_by_fkey(full_name)',
+          )
+          .eq('project_id', projectId)
+          .order('updated_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: null, error: null }),
+    wanted.has('links')
+      ? db
+          .from('project_links')
+          .select(
+            'id,project_id,name,url,category,description,tags,created_by,updated_by,created_at,updated_at,creator:profiles!project_links_created_by_fkey(full_name),updater:profiles!project_links_updated_by_fkey(full_name)',
+          )
+          .eq('project_id', projectId)
+          .order('updated_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: null, error: null }),
+    wanted.has('activity')
+      ? db
+          .from('project_resource_activity')
+          .select(
+            'id,project_id,actor_id,resource_type,resource_id,action,metadata,created_at,actor:profiles!project_resource_activity_actor_id_fkey(full_name)',
+          )
+          .eq('project_id', projectId)
+          .order('created_at', { ascending: false })
+          .limit(activityLimit)
+      : Promise.resolve({ data: null, error: null }),
+  ])
+
+  const firstError = credRes.error || envRes.error || docRes.error || linkRes.error || actRes.error
+  if (firstError) {
+    return { error: firstError }
+  }
+
+  const result: VaultBundleData = {}
+
+  if (wanted.has('credentials')) {
+    result.credentials = (credRes.data || []).map(row => {
+      const rec = row as Record<string, unknown>
+      const creator = rec.creator as { full_name?: string } | null
+      const updater = rec.updater as { full_name?: string } | null
+      return {
+        id: String(rec.id),
+        project_id: String(rec.project_id),
+        name: String(rec.name),
+        category: String(rec.category),
+        account_url: (rec.account_url as string | null) ?? null,
+        notes: (rec.notes as string | null) ?? null,
+        tags: Array.isArray(rec.tags) ? rec.tags.map(String) : [],
+        secret_field_names: Array.isArray(rec.secret_field_names) ? rec.secret_field_names.map(String) : [],
+        created_by: (rec.created_by as string | null) ?? null,
+        updated_by: (rec.updated_by as string | null) ?? null,
+        created_by_name: creator?.full_name || undefined,
+        updated_by_name: updater?.full_name || undefined,
+        created_at: String(rec.created_at),
+        updated_at: String(rec.updated_at),
+      }
+    })
+  }
+
+  if (wanted.has('env-vars')) {
+    result.variables = (envRes.data || []).map(row => {
+      const rec = row as Record<string, unknown>
+      const isSecret = Boolean(rec.is_secret)
+      const creator = rec.creator as { full_name?: string } | null
+      const updater = rec.updater as { full_name?: string } | null
+      return {
+        id: String(rec.id),
+        project_id: String(rec.project_id),
+        environment: String(rec.environment),
+        env_key: String(rec.env_key),
+        value: isSecret ? MASKED_SECRET_VALUE : String(rec.plain_value ?? ''),
+        is_secret: isSecret,
+        description: (rec.description as string | null) ?? null,
+        can_reveal: true,
+        created_by: (rec.created_by as string | null) ?? null,
+        updated_by: (rec.updated_by as string | null) ?? null,
+        created_by_name: creator?.full_name || undefined,
+        updated_by_name: updater?.full_name || undefined,
+        created_at: String(rec.created_at),
+        updated_at: String(rec.updated_at),
+      }
+    })
+  }
+
+  if (wanted.has('documents')) {
+    result.documents = (docRes.data || []).map(row => {
+      const rec = row as Record<string, unknown>
+      const uploader = rec.uploader as { full_name?: string } | null
+      const contentType = String(rec.content_type)
+      return {
+        id: String(rec.id),
+        project_id: String(rec.project_id),
+        name: String(rec.name),
+        category: String(rec.category),
+        description: (rec.description as string | null) ?? null,
+        tags: Array.isArray(rec.tags) ? rec.tags.map(String) : [],
+        file_name: String(rec.file_name),
+        size_bytes: Number(rec.size_bytes),
+        content_type: contentType,
+        uploaded_by: (rec.uploaded_by as string | null) ?? null,
+        uploaded_by_name: uploader?.full_name || undefined,
+        created_at: String(rec.created_at),
+        updated_at: String(rec.updated_at),
+        can_preview: canPreviewMimeType(contentType),
+      }
+    })
+  }
+
+  if (wanted.has('links')) {
+    result.links = (linkRes.data || []).map(row => {
+      const rec = row as Record<string, unknown>
+      const creator = rec.creator as { full_name?: string } | null
+      const updater = rec.updater as { full_name?: string } | null
+      return {
+        id: String(rec.id),
+        project_id: String(rec.project_id),
+        name: String(rec.name),
+        url: String(rec.url),
+        category: String(rec.category),
+        description: (rec.description as string | null) ?? null,
+        tags: Array.isArray(rec.tags) ? rec.tags.map(String) : [],
+        created_by: (rec.created_by as string | null) ?? null,
+        updated_by: (rec.updated_by as string | null) ?? null,
+        created_by_name: creator?.full_name || undefined,
+        updated_by_name: updater?.full_name || undefined,
+        created_at: String(rec.created_at),
+        updated_at: String(rec.updated_at),
+      }
+    })
+  }
+
+  if (wanted.has('activity')) {
+    result.activity = (actRes.data || []).map(row => {
+      const rec = row as Record<string, unknown>
+      const actor = rec.actor as { full_name?: string } | null
+      return {
+        id: String(rec.id),
+        project_id: String(rec.project_id),
+        actor_id: (rec.actor_id as string | null) ?? null,
+        actor_name: actor?.full_name || 'System',
+        resource_type: String(rec.resource_type) as VaultActivityItem['resource_type'],
+        resource_id: (rec.resource_id as string | null) ?? null,
+        action: String(rec.action),
+        metadata: (rec.metadata as Record<string, unknown> | null) ?? null,
+        created_at: String(rec.created_at),
+      }
+    })
+  }
+
+  return result
 }

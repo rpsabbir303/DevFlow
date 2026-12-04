@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { isSupabaseConfigured } from '../config'
@@ -5,7 +6,7 @@ import { normalizeSupabaseUrl } from './project-url'
 
 export const configured = isSupabaseConfigured()
 
-export async function supabaseServer() {
+export const supabaseServer = cache(async () => {
   if (!isSupabaseConfigured()) return null
   const cookieStore = await cookies()
   return createServerClient(normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL), process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim(), {
@@ -20,4 +21,4 @@ export async function supabaseServer() {
       },
     },
   })
-}
+})
