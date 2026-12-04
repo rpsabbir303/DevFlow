@@ -157,7 +157,41 @@ join pg_namespace n on n.oid = c.relnamespace
 where n.nspname in ${SCHEMA_LIST_SQL} and (not i.indisvalid or not i.indisready)`
 
 export function jsonWrap(sql: string): string {
-  return `select coalesce(json_agg(t), '[]'::json) from (${sql}) t`
+  // Use jsonb_agg (not json_agg) so PostgreSQL emits compact single-line JSON instead of
+  // inserting literal ", \n " separators between array elements.
+  return `select coalesce(jsonb_agg(t), '[]'::jsonb) from (${sql}) t`
+}
+
+/**
+ * Parses JSON array output from `psql -X -q -A -t`.
+ * Handles compact single-line JSON (`jsonb_agg`), PostgreSQL's multi-line `json_agg` format
+ * (`", \n "` between elements), CRLF line endings, and optional leading `psql` command tags
+ * such as `SET`. Fails closed on empty, non-array, or malformed output.
+ */
+export function parsePsqlJsonOutput<T = unknown>(stdout: string): T[] {
+  const normalized = stdout.replace(/\r\n/g, '\n').trim()
+  if (!normalized) {
+    throw new Error('empty stdout')
+  }
+
+  const parseArray = (candidate: string): T[] => {
+    const parsed: unknown = JSON.parse(candidate)
+    if (!Array.isArray(parsed)) {
+      throw new Error(`expected JSON array, got ${parsed === null ? 'null' : typeof parsed}`)
+    }
+    return parsed as T[]
+  }
+
+  try {
+    return parseArray(normalized)
+  } catch (directErr) {
+    const lines = normalized.split('\n')
+    const jsonStartLine = lines.findIndex(line => line.trimStart().startsWith('['))
+    if (jsonStartLine > 0 && lines.slice(0, jsonStartLine).every(line => /^[A-Z][A-Z0-9_ ]*$/.test(line.trim()))) {
+      return parseArray(lines.slice(jsonStartLine).join('\n'))
+    }
+    throw directErr
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -674,6 +708,7 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
       ...(interactive ? ['-i'] : []),
       ...names.flatMap(n => ['-e', n]),
       ...(kind === 'source' ? ['-e', 'PGSSLMODE=require', '-e', 'PGCONNECT_TIMEOUT=20'] : ['-e', 'PGCONNECT_TIMEOUT=10']),
+      '-e', 'PGCLIENTENCODING=UTF8',
       POSTGRES_IMAGE, tool, ...toolArgs,
     ]
   }
@@ -706,18 +741,23 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
     throw new Error(`${step} failed (exit ${res.status ?? 'null'}): ${safeErrorLines(res.stderr)}`)
   }
 
-  const queryJson = <T>(kind: 'source' | 'target', sql: string, database?: string): T[] => {
+  const queryJson = <T>(kind: 'source' | 'target', sql: string, database?: string, label?: string): T[] => {
     if (kind === 'source') assertReadOnlySql(sql)
     const args = ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse']
     if (kind === 'source') args.push('-c', 'set default_transaction_read_only = on')
     args.push('-c', jsonWrap(sql))
     const res = execTool(kind, 'psql', args, { database })
-    if (res.status !== 0) return fail(`${kind} query`, res)
-    const lastLine = res.stdout.split('\n').map(l => l.trim()).filter(Boolean).pop() ?? '[]'
+    const step = label ? `${kind} query (${label})` : `${kind} query`
+    if (res.status !== 0) return fail(step, res)
     try {
-      return JSON.parse(lastLine) as T[]
+      return parsePsqlJsonOutput<T>(res.stdout)
     } catch {
-      throw new Error(`${kind} query returned unparseable output.`)
+      const bytes = Buffer.byteLength(res.stdout, 'utf8')
+      const trimmed = res.stdout.replace(/\r\n/g, '\n').trim()
+      const lines = trimmed ? trimmed.split('\n').length : 0
+      const diag = safeErrorLines(res.stderr)
+      const diagSuffix = diag !== 'no diagnostic output' ? `; stderr: ${diag}` : ''
+      throw new Error(`${step} returned unparseable output (bytes=${bytes}, lines=${lines}${diagSuffix}).`)
     }
   }
 
@@ -771,16 +811,16 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
     const dockerCheck = runner({ args: ['version', '--format', '{{.Server.Version}}'], env: {} })
     if (dockerCheck.status !== 0) throw new Error('Docker is not available; cannot run the isolated PostgreSQL 17 restore.')
 
-    const targetVersion = queryJson<{ server_version_num: number }>('target', SOURCE_VERSION_SQL)[0]
+    const targetVersion = queryJson<{ server_version_num: number }>('target', SOURCE_VERSION_SQL, undefined, 'server version')[0]
     const restoreMajor = Math.floor(Number(targetVersion?.server_version_num ?? 0) / 10000)
     if (restoreMajor !== REQUIRED_POSTGRES_MAJOR) {
       throw new Error(`Restore container must run PostgreSQL ${REQUIRED_POSTGRES_MAJOR} (found major ${restoreMajor || 'unknown'}).`)
     }
-    const leftovers = queryJson<{ datname: string }>('target', `select datname from pg_database where datname like 'devflow_restore_%'`)
+    const leftovers = queryJson<{ datname: string }>('target', `select datname from pg_database where datname like 'devflow_restore_%'`, undefined, 'leftover restore databases')
     if (leftovers.length > 0) throw new Error('Restore container already contains a devflow_restore_* database; refusing to reuse it.')
 
     log('[2/8] Source: read-only session, version check')
-    const sourceVersion = queryJson<{ server_version_num: number }>('source', SOURCE_VERSION_SQL)[0]
+    const sourceVersion = queryJson<{ server_version_num: number }>('source', SOURCE_VERSION_SQL, undefined, 'server version')[0]
     const sourceMajor = Math.floor(Number(sourceVersion?.server_version_num ?? 0) / 10000)
     if (!sourceMajor || sourceMajor > REQUIRED_POSTGRES_MAJOR) {
       throw new Error(`Source PostgreSQL major ${sourceMajor || 'unknown'} is not supported by the PostgreSQL ${REQUIRED_POSTGRES_MAJOR} dump/restore image.`)
@@ -808,12 +848,12 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
 
   async function runAttempt(attempt: number, sourceMajor: number, restoreMajor: number): Promise<BackupReceipt> {
     log(`[3/8] Reading source catalog (attempt ${attempt}): counts, fingerprint, roles, extensions`)
-    const preCounts = countsToMap(queryJson<CountRow>('source', COUNTS_SQL))
+    const preCounts = countsToMap(queryJson<CountRow>('source', COUNTS_SQL, undefined, 'pre-dump row counts'))
     if (preCounts.size === 0) throw new Error('Source has no tables in public/auth; refusing to treat an empty result as a backup.')
-    const preFingerprint = queryJson<FingerprintRow>('source', FINGERPRINT_SQL)
-    const roles = queryJson<RoleRow>('source', ROLES_SQL)
-    const extensions = queryJson<ExtensionRow>('source', EXTENSIONS_SQL)
-    const available = new Set(queryJson<{ name: string }>('target', AVAILABLE_EXTENSIONS_SQL).map(r => r.name))
+    const preFingerprint = queryJson<FingerprintRow>('source', FINGERPRINT_SQL, undefined, 'pre-dump schema fingerprint')
+    const roles = queryJson<RoleRow>('source', ROLES_SQL, undefined, 'roles')
+    const extensions = queryJson<ExtensionRow>('source', EXTENSIONS_SQL, undefined, 'extensions')
+    const available = new Set(queryJson<{ name: string }>('target', AVAILABLE_EXTENSIONS_SQL, undefined, 'available extensions').map(r => r.name))
     const extSql = buildExtensionsSql(extensions, available)
     const skippedExtensions = [...extSql.skipped]
 
@@ -834,8 +874,8 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
     if (dataDump.status !== 0) fail('data dump', dataDump)
     if (statSync(schemaFile).size === 0 || statSync(dataFile).size === 0) throw new Error('A dump file is empty; refusing to continue.')
 
-    const postCounts = countsToMap(queryJson<CountRow>('source', COUNTS_SQL))
-    const postFingerprint = queryJson<FingerprintRow>('source', FINGERPRINT_SQL)
+    const postCounts = countsToMap(queryJson<CountRow>('source', COUNTS_SQL, undefined, 'post-dump row counts'))
+    const postFingerprint = queryJson<FingerprintRow>('source', FINGERPRINT_SQL, undefined, 'post-dump schema fingerprint')
     if (digestOf(preFingerprint) !== digestOf(postFingerprint)) throw new DriftError('schema changed during backup')
 
     log('[5/8] Restoring into the isolated PostgreSQL 17 container (never production)')
@@ -856,35 +896,35 @@ export async function runLogicalBackupVerification(opts: LogicalBackupOptions): 
     try {
       psqlFile('restore data', dataFile, restoreDb, { sqlstateOnly: true, preCommands: ['set session_replication_role = replica'] })
     } catch (err) {
-      const partial = countsToMap(queryJson<CountRow>('target', COUNTS_SQL, restoreDb))
+      const partial = countsToMap(queryJson<CountRow>('target', COUNTS_SQL, restoreDb, 'partial restore row counts'))
       const behind = [...preCounts.entries()].filter(([k, v]) => (partial.get(k) ?? ZERO) < v).map(([k]) => k).slice(0, 5)
       const hint = behind.length ? ` Tables not fully loaded: ${behind.join(', ')}.` : ''
       throw new Error(`${err instanceof Error ? err.message : 'restore data failed'}.${hint}`)
     }
 
     log('[6/8] Verifying the restored copy: row counts, schema fingerprint, FK integrity, indexes')
-    const restoredCounts = countsToMap(queryJson<CountRow>('target', COUNTS_SQL, restoreDb))
+    const restoredCounts = countsToMap(queryJson<CountRow>('target', COUNTS_SQL, restoreDb, 'restored row counts'))
     const comparison = compareCounts(preCounts, postCounts, restoredCounts)
     if (comparison.hard.length > 0) {
       throw new Error(`Restored row counts differ from production: ${comparison.hard.slice(0, 5).join('; ')}`)
     }
     if (comparison.drift.length > 0) throw new DriftError(comparison.drift.slice(0, 3).join('; '))
 
-    const restoredFingerprint = queryJson<FingerprintRow>('target', FINGERPRINT_SQL, restoreDb)
+    const restoredFingerprint = queryJson<FingerprintRow>('target', FINGERPRINT_SQL, restoreDb, 'restored schema fingerprint')
     const fingerprintMismatch = compareFingerprints(postFingerprint, restoredFingerprint)
     if (fingerprintMismatch.length > 0) {
       throw new Error(`Restored schema fingerprint differs from production in: ${fingerprintMismatch.join('; ')}`)
     }
 
-    const fks = queryJson<ForeignKeyRow>('target', FOREIGN_KEYS_SQL, restoreDb)
+    const fks = queryJson<ForeignKeyRow>('target', FOREIGN_KEYS_SQL, restoreDb, 'foreign keys')
     const orphanSql = buildOrphanSql(fks)
     if (orphanSql) {
-      const orphans = queryJson<{ fk: string; orphans: number | string }>('target', orphanSql, restoreDb).filter(r => BigInt(r.orphans) > ZERO)
+      const orphans = queryJson<{ fk: string; orphans: number | string }>('target', orphanSql, restoreDb, 'orphan foreign-key check').filter(r => BigInt(r.orphans) > ZERO)
       if (orphans.length > 0) {
         throw new Error(`Restored data has orphaned foreign-key rows in: ${orphans.slice(0, 5).map(o => o.fk).join(', ')}`)
       }
     }
-    const invalid = queryJson<{ invalid_indexes: number }>('target', INVALID_INDEXES_SQL, restoreDb)[0]
+    const invalid = queryJson<{ invalid_indexes: number }>('target', INVALID_INDEXES_SQL, restoreDb, 'invalid indexes')[0]
     if (!invalid || Number(invalid.invalid_indexes) !== 0) throw new Error('Restored database has invalid or not-ready indexes.')
 
     log('[7/8] Recording evidence (no data, no secrets)')
