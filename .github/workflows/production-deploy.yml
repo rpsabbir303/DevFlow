@@ -87,6 +87,8 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # IPv4-compatible Supabase Session Pooler host (*.pooler.supabase.com), hostname only.
+      DEVFLOW_BACKUP_DB_HOST: ${{ secrets.DEVFLOW_BACKUP_DB_HOST }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -114,6 +116,17 @@ jobs:
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$PROJECT_VAULT_ENCRYPTION_KEY" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
             echo "Missing required production Supabase or Vault secrets."
+            exit 1
+          fi
+
+      - name: Verify backup database host configuration (IPv4 session pooler)
+        run: |
+          if [ -z "$DEVFLOW_BACKUP_DB_HOST" ]; then
+            echo "::error::Missing production environment secret DEVFLOW_BACKUP_DB_HOST (Supabase Session Pooler hostname, e.g. aws-N-<region>.pooler.supabase.com). The verified backup gate is mandatory."
+            exit 1
+          fi
+          if ! printf '%s' "$DEVFLOW_BACKUP_DB_HOST" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*\.pooler\.supabase\.com$'; then
+            echo "::error::DEVFLOW_BACKUP_DB_HOST must be a bare hostname ending in .pooler.supabase.com (no scheme, port, user or password)."
             exit 1
           fi
 

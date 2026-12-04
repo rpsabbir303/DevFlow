@@ -561,9 +561,19 @@ export async function resolveSourceConnection(
       const data = (await res.json()) as unknown
       const list = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : []
       const session = list.find(p => String(p.pool_mode ?? '').toLowerCase() === 'session') ?? list[0]
-      const host = typeof session?.db_host === 'string' ? session.db_host : ''
+      let host = typeof session?.db_host === 'string' ? session.db_host : ''
+      let user = typeof session?.db_user === 'string' && session.db_user ? session.db_user : fallbackUser
+      if (!host && typeof session?.connection_string === 'string') {
+        // Newer API payloads only expose a connection string; only host and user are ever read from it.
+        try {
+          const u = new URL(session.connection_string)
+          host = u.hostname
+          if (u.username) user = decodeURIComponent(u.username)
+        } catch {
+          // ignore; falls through to the explicit configuration error below
+        }
+      }
       if (host) {
-        const user = typeof session.db_user === 'string' && session.db_user ? session.db_user : fallbackUser
         // Session mode listens on 5432 regardless of the transaction-mode port in the payload.
         return validated(host, 5432, user)
       }

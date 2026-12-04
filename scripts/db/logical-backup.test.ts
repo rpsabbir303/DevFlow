@@ -410,10 +410,35 @@ describe('helpers', () => {
     await expect(resolveSourceConnection({ projectRef: REF, dbPassword: PASSWORD, accessToken: 'tok' }, {} as NodeJS.ProcessEnv, fetchBad, work)).rejects.toThrow(/not a Supabase host/)
     await expect(resolveSourceConnection({ projectRef: REF, dbPassword: PASSWORD, accessToken: null }, {} as NodeJS.ProcessEnv, fetchOk, work)).rejects.toThrow(/session-pooler host/)
   })
+
+  it('prefers DEVFLOW_BACKUP_DB_HOST without any network call, defaults user/port, and refuses non-Supabase hosts', async () => {
+    const neverFetch = (async () => {
+      throw new Error('network must not be used when DEVFLOW_BACKUP_DB_HOST is set')
+    }) as unknown as typeof fetch
+    const cfg = { projectRef: REF, dbPassword: PASSWORD, accessToken: 'tok' }
+    const conn = await resolveSourceConnection(cfg, { DEVFLOW_BACKUP_DB_HOST: ` ${HOST} ` } as unknown as NodeJS.ProcessEnv, neverFetch, work)
+    expect(conn).toMatchObject({ host: HOST, port: 5432, user: `postgres.${REF}`, database: 'postgres', password: PASSWORD })
+    await expect(
+      resolveSourceConnection(cfg, { DEVFLOW_BACKUP_DB_HOST: 'evil.example.com' } as unknown as NodeJS.ProcessEnv, neverFetch, work),
+    ).rejects.toThrow(/not a Supabase host/)
+    // An empty (unset) secret falls through instead of being treated as a host.
+    await expect(
+      resolveSourceConnection({ ...cfg, accessToken: null }, { DEVFLOW_BACKUP_DB_HOST: '   ' } as unknown as NodeJS.ProcessEnv, neverFetch, work),
+    ).rejects.toThrow(/session-pooler host/)
+  })
+
+  it('reads only the host and user from a Management API connection_string payload', async () => {
+    const fetchConn = (async () => ({
+      ok: true,
+      json: async () => [{ pool_mode: 'session', connection_string: `postgres://${USER}:ignored@${HOST}:5432/postgres` }],
+    })) as unknown as typeof fetch
+    const conn = await resolveSourceConnection({ projectRef: REF, dbPassword: PASSWORD, accessToken: 'tok' }, {} as NodeJS.ProcessEnv, fetchConn, work)
+    expect(conn).toMatchObject({ host: HOST, port: 5432, user: USER, password: PASSWORD })
+  })
 })
 
 describe('production workflow contract', () => {
-  const workflow = readFileSync(join(process.cwd(), '.github/workflows/production-deploy.yml'), 'utf8')
+  const workflow = readFileSync(join(process.cwd(), '.github/workflows/production-deploy.yml'), 'utf8').replace(/\r\n/g, '\n')
   const idx = (needle: string) => {
     const i = workflow.indexOf(needle)
     expect(i, `missing in workflow: ${needle}`).toBeGreaterThan(-1)
@@ -430,6 +455,16 @@ describe('production workflow contract', () => {
     expect(gate).toBeLessThan(migrate)
     expect(migrate).toBeLessThan(verify)
     expect(verify).toBeLessThan(deploy)
+  })
+
+  it('wires the DEVFLOW_BACKUP_DB_HOST secret and validates it before the backup runs', () => {
+    expect(workflow).toContain('DEVFLOW_BACKUP_DB_HOST: ${{ secrets.DEVFLOW_BACKUP_DB_HOST }}')
+    const hostCheck = idx('Verify backup database host configuration')
+    expect(hostCheck).toBeLessThan(idx('npm run db:backup:logical -- --env=production'))
+    expect(workflow).toContain('\\.pooler\\.supabase\\.com$')
+    // The host is only ever validated, never echoed.
+    expect(workflow).not.toMatch(/echo[^\n]*\$DEVFLOW_BACKUP_DB_HOST/)
+    expect(workflow).not.toMatch(/echo[^\n]*\$\{?DEVFLOW_BACKUP_DB_HOST/)
   })
 
   it('uses an isolated loopback-bound PostgreSQL 17 service and no manual bypass', () => {
