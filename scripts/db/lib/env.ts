@@ -144,6 +144,7 @@ const SENSITIVE_ENV_KEYS = [
   'SUPABASE_DB_URL',
   'SUPABASE_STAGING_DB_URL',
   'DATABASE_URL',
+  'DEVFLOW_BACKUP_DB_HOST',
   'PROJECT_VAULT_ENCRYPTION_KEY',
   'PROJECT_VAULT_ENCRYPTION_KEYS_JSON',
   'NEXT_PUBLIC_SUPABASE_URL',
@@ -158,6 +159,8 @@ export function redactSecrets(input: string, env: Record<string, string | undefi
     const val = env[key]?.trim()
     if (val && val.length >= 6) {
       out = out.split(val).join(`[REDACTED:${key}]`)
+      const encoded = encodeURIComponent(val)
+      if (encoded !== val) out = out.split(encoded).join(`[REDACTED:${key}]`)
       const ref = extractProjectRefFromUrl(val)
       if (ref) out = out.split(ref).join('[REDACTED_REF]')
     }

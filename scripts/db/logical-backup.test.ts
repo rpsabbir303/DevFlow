@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { assertReadOnlySql } from './lib/management-api'
+import { redactSecrets } from './lib/env'
 import {
+  buildDbPushArgs,
   buildExtensionsSql,
   buildOrphanSql,
+  buildPoolerDbUrl,
   buildRolesSql,
   compareCounts,
   compareFingerprints,
@@ -21,6 +24,7 @@ import {
   parsePsqlJsonOutput,
   parseRestorePort,
   POSTGRES_IMAGE,
+  resolveMigrationRemoteTarget,
   resolveSourceConnection,
   ROLES_SQL,
   runLogicalBackupVerification,
@@ -508,6 +512,63 @@ describe('helpers', () => {
     })) as unknown as typeof fetch
     const conn = await resolveSourceConnection({ projectRef: REF, dbPassword: PASSWORD, accessToken: 'tok' }, {} as NodeJS.ProcessEnv, fetchConn, work)
     expect(conn).toMatchObject({ host: HOST, port: 5432, user: USER, password: PASSWORD })
+  })
+
+  it('builds IPv4 session-pooler migration URLs, CLI args, and redacts credentials including encoded passwords', async () => {
+    const specialPassword = 'P@ss:w/rd#100%?&=!'
+    const neverFetch = (async () => {
+      throw new Error('network must not be used when DEVFLOW_BACKUP_DB_HOST is set')
+    }) as unknown as typeof fetch
+
+    const prod = await resolveMigrationRemoteTarget(
+      'production',
+      { projectRef: REF, dbPassword: specialPassword, accessToken: 'tok' },
+      { DEVFLOW_BACKUP_DB_HOST: HOST } as unknown as NodeJS.ProcessEnv,
+      neverFetch,
+      work,
+    )
+    expect(prod.mode).toBe('session-pooler')
+    expect(prod.remoteArg).toBe(
+      `postgresql://${encodeURIComponent(USER)}:${encodeURIComponent(specialPassword)}@${HOST}:5432/postgres?sslmode=require`,
+    )
+    expect(buildDbPushArgs(prod.remoteArg, 'dry-run')).toEqual(['db', 'push', `--remote=${prod.remoteArg}`, '--dry-run'])
+    expect(buildDbPushArgs(prod.remoteArg, 'apply')).toEqual(['db', 'push', `--remote=${prod.remoteArg}`, '--yes'])
+
+    // Fails closed if password is missing or host is not a Supabase host.
+    await expect(
+      resolveMigrationRemoteTarget(
+        'production',
+        { projectRef: REF, dbPassword: null, accessToken: 'tok' },
+        { DEVFLOW_BACKUP_DB_HOST: HOST } as unknown as NodeJS.ProcessEnv,
+        neverFetch,
+        work,
+      ),
+    ).rejects.toThrow(/SUPABASE_DB_PASSWORD/)
+    expect(() => buildPoolerDbUrl({ ...CONN, host: 'evil.example.com' })).toThrow(/non-Supabase/)
+
+    // Staging falls back to projectRef when no pooler host or dbUrl is configured.
+    const staging = await resolveMigrationRemoteTarget(
+      'staging',
+      { projectRef: REF, dbPassword: null, accessToken: null },
+      {} as unknown as NodeJS.ProcessEnv,
+      neverFetch,
+      work,
+    )
+    expect(staging).toEqual({ remoteArg: REF, mode: 'project-ref' })
+
+    // Secret redaction removes full URLs, raw passwords, URL-encoded passwords, and pooler host.
+    const envWithSecrets = {
+      SUPABASE_DB_PASSWORD: specialPassword,
+      DEVFLOW_BACKUP_DB_HOST: HOST,
+    }
+    const scrubbed = redactSecrets(
+      `failed ${prod.remoteArg} raw=${specialPassword} enc=${encodeURIComponent(specialPassword)} host=${HOST}`,
+      envWithSecrets,
+    )
+    expect(scrubbed).not.toContain(specialPassword)
+    expect(scrubbed).not.toContain(encodeURIComponent(specialPassword))
+    expect(scrubbed).not.toContain(HOST)
+    expect(scrubbed).not.toContain('postgresql://')
   })
 })
 
