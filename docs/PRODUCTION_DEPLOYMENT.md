@@ -52,6 +52,7 @@ Create the `production` and `staging` environments at **Repository Settings → 
 | `SUPABASE_PROJECT_REF` | `production` Environment secret | Production project reference. **Explicitly checked.** |
 | `NEXT_PUBLIC_SUPABASE_URL` | `production` Environment secret | Production project URL. **Explicitly checked.** |
 | `SUPABASE_DB_PASSWORD` | `production` Environment secret | Migration authentication when required by the CLI. |
+| `DEVFLOW_BACKUP_DB_HOST` | `production` Environment secret | Hostname only (no scheme/port/user/password) of the project's IPv4-compatible **Session Pooler**, e.g. `aws-N-<region>.pooler.supabase.com`. Copy it from Supabase Dashboard → Connect → Session pooler. Required by the logical backup gate; the workflow fails early if it is missing or not a `*.pooler.supabase.com` host. Optional overrides: `DEVFLOW_BACKUP_DB_PORT` (default `5432`) and `DEVFLOW_BACKUP_DB_USER` (default `postgres.<project-ref>`). |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `production` Environment secret | Production verification probes. |
 | `SUPABASE_SERVICE_ROLE_KEY` | `production` Environment secret | Production verification probes. |
 | `PROJECT_VAULT_ENCRYPTION_KEY` | `production` Environment secret | Vault configuration verification; use the production key. |
