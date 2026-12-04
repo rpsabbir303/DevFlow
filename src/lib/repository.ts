@@ -3,6 +3,7 @@ import { demoRows } from './demo'
 import { formatDatabaseError } from './supabase/errors'
 import { supabaseServer } from './supabase/server'
 import type { Collection, Entity, Page, Query } from '@/types/models'
+import { TASK_PAGE_SIZE, taskListQuery, type TaskListState } from './task-list-query'
 
 export const selections: Readonly<Record<Collection, string>> = {
   clients: '*',
@@ -16,6 +17,9 @@ export const selections: Readonly<Record<Collection, string>> = {
   notifications: '*',
   activity_logs: '*,profiles(full_name)',
 }
+
+// Lists and boards only render these task fields. Keep the full projection for details/forms.
+const taskListSelection = 'id,title,project_id,status,priority,deadline,estimated_hours,created_at,projects(name,clients(name)),task_assignments(developer_id,profiles(full_name))'
 
 const searchField: Record<Collection, string> = {
   clients: 'name',
@@ -105,9 +109,15 @@ export async function list(collection: Collection, query: Query = {}): Promise<P
     }
     if (query.search) {
       const needle = query.search.toLowerCase()
-      rows = rows.filter(row => Object.values(row).some(value => String(value ?? '').toLowerCase().includes(needle)))
+      rows = rows.filter(row => collection === 'tasks'
+        ? String(row.title ?? '').toLowerCase().includes(needle)
+        : Object.values(row).some(value => String(value ?? '').toLowerCase().includes(needle)))
     }
     if (query.status) rows = rows.filter(row => row.status === query.status)
+    if (collection === 'tasks' && query.order) {
+      const direction = query.ascending ? 1 : -1
+      rows = [...rows].sort((a, b) => String(a[query.order!] ?? '').localeCompare(String(b[query.order!] ?? '')) * direction)
+    }
     return { rows: rows.slice((page - 1) * limit, page * limit), total: rows.length }
   }
   const db = await supabaseServer()
@@ -116,16 +126,16 @@ export async function list(collection: Collection, query: Query = {}): Promise<P
   }
   let request = db
     .from(collection)
-    .select(selections[collection], { count: 'exact' })
+    .select(collection === 'tasks' ? taskListSelection : selections[collection], { count: 'exact' })
     .range((page - 1) * limit, page * limit - 1)
-    .order(query.order || 'created_at', { ascending: false })
+    .order(query.order || 'created_at', { ascending: query.ascending ?? false })
   if (query.eq) {
     for (const [key, val] of Object.entries(query.eq)) {
       request = request.eq(key, val)
     }
   }
   if (query.status) request = request.eq('status', query.status)
-  if (query.search) request = request.ilike(searchField[collection], `%${query.search}%`)
+  if (query.search) request = request.ilike(searchField[collection], `%${query.search.replace(/[\\%_]/g, '\\$&')}%`)
   const { data, count, error } = await request
   return {
     rows: (data || []).map(raw => flatten(collection, raw as unknown as Record<string, unknown>)),
@@ -149,4 +159,21 @@ export async function findResult(collection: Collection, id: string): Promise<{ 
 export async function find(collection: Collection, id: string): Promise<Entity | null> {
   const { record } = await findResult(collection, id)
   return record
+}
+
+/** Filter and order on flattened fields while Postgres applies the caller's RLS. */
+export async function listTaskTable(state: TaskListState): Promise<Page<Entity>> {
+  if (isDemoMode()) return list('tasks', taskListQuery(state))
+  const db = await supabaseServer()
+  if (!db) return { rows: [], total: 0, error: 'Supabase is not configured.' }
+  const offset = (state.page - 1) * TASK_PAGE_SIZE
+  let request = db.from('task_list_rows')
+    .select('id,title,project_id,project_name,assignee_name,priority,status,deadline,created_at', { count: 'exact' })
+    .order(state.sort, { ascending: state.direction === 'asc' })
+    .order('id', { ascending: true })
+    .range(offset, offset + TASK_PAGE_SIZE - 1)
+  if (state.status) request = request.eq('status', state.status)
+  if (state.search) request = request.ilike('search_text', `%${state.search.replace(/[\\%_]/g, '\\$&')}%`)
+  const { data, count, error } = await request
+  return { rows: (data || []) as Entity[], total: count || 0, error: formatDatabaseError(error) }
 }

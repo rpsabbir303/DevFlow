@@ -8,7 +8,7 @@ on:
       dry_run_only:
         description: 'Run validation + dry-run + verification without applying migrations or deploying'
         required: false
-        default: false
+        default: true
         type: boolean
       allow_destructive:
         description: 'Explicitly authorize destructive migration SQL (never enabled automatically)'
@@ -64,8 +64,25 @@ jobs:
   production-migrate-and-deploy:
     name: Production Backup Check, Migration, Verification & Vercel Deploy
     needs: pre-deploy-gates
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+    services:
+      # Isolated, throw-away restore target. Bound to the runner loopback only and
+      # discarded with the job. Production is NEVER restored into or written to.
+      restore-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -95,19 +112,36 @@ jobs:
       - name: Check production secrets availability
         id: check_secrets
         run: |
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$NEXT_PUBLIC_SUPABASE_URL" ]; then
-            echo "Missing required production Supabase secrets (SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, NEXT_PUBLIC_SUPABASE_URL)."
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$PROJECT_VAULT_ENCRYPTION_KEY" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "Missing required production Supabase or Vault secrets."
             exit 1
           fi
 
-      - name: Check production backup status before migration
-        run: npm run db:backup:check -- --env=production
+      - name: Check Vercel deployment credentials before migration
+        if: inputs.dry_run_only != true
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Missing Vercel deployment credentials; refusing to migrate without a controlled app deploy."
+            exit 1
+          fi
+
+      - name: Logical backup, isolated PostgreSQL 17 restore & integrity verification
+        run: |
+          umask 077
+          npm run db:backup:logical -- --env=production
+
+      - name: Enforce verified logical backup gate before migration
+        run: npm run db:backup:check -- --env=production --require-backup
 
       - name: Apply approved non-destructive migrations & verify live production DB
         env:
           CONFIRM_DESTRUCTIVE_MIGRATION: ${{ github.event.inputs.allow_destructive == 'true' && 'YES' || 'NO' }}
         run: |
-          FLAGS=""
+          FLAGS="--require-backup"
           if [ "${{ github.event.inputs.dry_run_only }}" = "true" ]; then
             FLAGS="$FLAGS --dry-run"
           fi
@@ -119,20 +153,8 @@ jobs:
       - name: Run full live production security verification
         run: npm run db:verify -- --env=production --strict-catalog
 
-      - name: Check Vercel secrets availability
-        id: check_vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "VERCEL_TOKEN not configured; relying on Vercel Git integration or manual deploy."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Deploy to Vercel Production (after DB migration succeeds)
-        if: github.event.inputs.dry_run_only != 'true' && steps.check_vercel.outputs.configured == 'true'
+        if: inputs.dry_run_only != true
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -142,3 +164,13 @@ jobs:
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Securely erase temporary backup files
+        if: always()
+        run: |
+          root="${RUNNER_TEMP}/devflow-logical-backup"
+          if [ -d "$root" ]; then
+            find "$root" -type f -exec shred -n 1 -z -u {} + || true
+            rm -rf "$root"
+          fi
+          rm -f "${RUNNER_TEMP}/devflow-backup-receipt.json"

@@ -25,9 +25,22 @@ npm.cmd run db:backup:check -- --env=production --require-backup
 npx supabase backups list --remote=<PROJECT_REF> --output json
 ```
 
-### If Running on Supabase Free Plan (No Managed Physical Backups)
+### Automated Logical Backup Gate (Production, Supabase Free compatible)
 
-Supabase Free tier does not retain managed physical backups or PITR. Before applying major migrations when no physical backup is verified:
+The production workflow (`.github/workflows/production-deploy.yml`) does not trust a status flag or a checkbox. Before any migration or deployment step it runs `npm run db:backup:logical -- --env=production`:
+
+1. **Read-only source session.** It connects to the Supabase **session pooler** (IPv4-compatible, works on Free) with the existing `SUPABASE_DB_PASSWORD` secret. The password, host and user are passed to short-lived `postgres:17` Docker containers by environment variable only (never on a command line) and are scrubbed from all output. Every catalog query is validated by the repo's read-only SQL guard and runs with `default_transaction_read_only = on`.
+2. **Dump.** `pg_dump` (PostgreSQL 17 client) writes `schema.sql` (public + auth) and `data.sql` (public + auth data); role definitions (`roles.sql`, attributes only: no passwords, `NOLOGIN`, no superuser/replication) and available extensions (`extensions.sql`) are generated from the catalog. Files are created `0600` in a `0700` temp directory.
+3. **Isolated restore.** Everything is replayed into a fresh database inside the job's `postgres:17` **service container**, bound to `127.0.0.1` only and discarded with the job. The restore target host is hard-coded to loopback; nothing is ever replayed into Production.
+4. **Verification.** The restore must complete with `ON_ERROR_STOP`, and then: exact row counts of every `public`/`auth` table equal the source (bracketed by counts before and after the dump; a live source that changed during the dump is retried up to 3 times), a catalog fingerprint (columns, constraints, indexes, RLS flags, policies, triggers, views, functions incl. `SECURITY DEFINER`/`search_path`, enums, and `anon`/`authenticated`/`service_role` table and function privileges) matches, every foreign key in the restored copy has no orphans (including `public` → `auth.users`), and no index is invalid.
+5. **Receipt and gate.** Only after all checks pass, a receipt (counts/fingerprint digests, file hashes, no data, no secrets) is written, bound to the GitHub run id/attempt/commit and project, valid for 60 minutes. `db:backup:check --require-backup` and `db:migrate:production` both re-validate it and abort otherwise. Any previous receipt is deleted at the start of each run.
+6. **Cleanup.** Dump files are overwritten with zeros, fsynced and deleted in a `finally` block; the workflow's `if: always()` step additionally `shred`s the temp root and deletes the receipt. Nothing is uploaded as an artifact.
+
+Not covered by this automated restore proof: Storage object files, `storage`/`realtime`/other Supabase-managed schemas, extensions that are not available in the stock `postgres:17` image (reported in the receipt as `skippedExtensions`), and passwords for roles (not dumped). Keep `PROJECT_VAULT_ENCRYPTION_KEY` separately (see Golden Rule 5). A restore into a *Supabase* project (rather than plain PostgreSQL) is not exercised.
+
+### If Running on Supabase Free Plan (No Managed Physical Backups) — manual backups
+
+Supabase Free tier does not retain managed physical backups or PITR. The automated gate above is what allows production releases on Free. For an additional manual copy before major migrations:
 1. Take an encrypted logical schema + data backup using the official CLI (`supabase db dump`) stored securely outside git (never commit `.sql` data dumps to the repository):
    ```powershell
    npx supabase db dump --remote=<PROJECT_REF> -f backup_schema.sql

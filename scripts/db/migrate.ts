@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { evaluateCatalogSnapshot, type CatalogInspectionPayload } from './lib/catalog-evaluator.ts'
 import { isSupabaseCliLoggedIn, runSupabaseCli } from './lib/cli-runner.ts'
 import { loadEnvTargetConfig, resolveTargetEnv } from './lib/env.ts'
+import { defaultBackupPaths, validateBackupReceipt } from './lib/logical-backup.ts'
 import { fetchBackupStatusWithFallback, queryReadOnlyWithFallback } from './lib/management-api.ts'
 import { validateMigrationsDirectory } from './lib/sql-validator.ts'
 
@@ -15,7 +16,7 @@ async function main() {
   }
 
   const dryRunOnly = args.includes('--dry-run')
-  const requireBackup = args.includes('--require-backup')
+  const requireBackup = targetEnv === 'production' || args.includes('--require-backup')
   const wantAllowDestructive = args.includes('--allow-destructive')
   const confirmedDestructive = process.env.CONFIRM_DESTRUCTIVE_MIGRATION === 'YES'
   if (wantAllowDestructive && !confirmedDestructive) {
@@ -90,16 +91,23 @@ async function main() {
     process.exit(1)
   }
 
-  // 4. Backup verification prior to production migration
+  // 4. Backup verification prior to production migration.
+  // Production requires a freshly restored + verified logical backup receipt (see db:backup:logical).
+  // Managed backup/PITR status is informational only and can never satisfy this gate.
   if (targetEnv === 'production') {
-    const backups = await fetchBackupStatusWithFallback(cfg.projectRef, cfg.accessToken)
-    const protectedByBackup = Boolean(backups.pitrEnabled || backups.backupCount > 0)
-    console.log(
-      `\nBackup check: reachable=${backups.reachable}, pitr=${backups.pitrEnabled}, backups=${backups.backupCount}, latest=${backups.latestBackupTimestamp || 'none'}`,
-    )
-    if (!protectedByBackup && requireBackup) {
-      console.error('Aborted: --require-backup set and no verified physical backup or PITR was found.')
+    const verdict = validateBackupReceipt(defaultBackupPaths().receiptPath, { projectRef: cfg.projectRef })
+    if (requireBackup && !verdict.ok) {
+      console.error(`\nAborted: verified logical backup required before production migration. ${verdict.reason}`)
       process.exit(1)
+    }
+    console.log(`\nBackup gate: ${verdict.ok ? 'PASS' : 'NOT VERIFIED'} - ${verdict.reason}`)
+    try {
+      const backups = await fetchBackupStatusWithFallback(cfg.projectRef, cfg.accessToken)
+      console.log(
+        `Managed backup status (informational): reachable=${backups.reachable}, pitr=${backups.pitrEnabled}, backups=${backups.backupCount}`,
+      )
+    } catch {
+      console.log('Managed backup status (informational): unavailable')
     }
   }
 

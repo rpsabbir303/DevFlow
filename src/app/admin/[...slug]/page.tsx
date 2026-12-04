@@ -6,14 +6,18 @@ import { requireRole } from '@/lib/auth'
 import { isDemoMode } from '@/lib/config'
 import { getWorkAttachments } from '@/lib/attachments-server'
 import { formatDisplayDate, safeExternalUrl } from '@/lib/dates'
-import { list, findResult } from '@/lib/repository'
+import { list, findResult, listTaskTable } from '@/lib/repository'
 import { supabaseServer } from '@/lib/supabase/server'
 import { createPrivateSignedUrl, WORKSPACE_ASSETS_BUCKET } from '@/lib/supabase/storage'
 import { PageHeading } from '@/components/page-heading'
 import { DataTable } from '@/components/data-table'
+import { TaskListTable } from '@/components/task-list-table'
+import { parseTaskListState } from '@/lib/task-list-query'
+import { needsProjectTasks, needsProjectMembers } from '@/lib/project-task-reads'
 import { Overview } from '@/components/overview'
 import { AdminAnalytics } from '@/components/admin-analytics'
 import { TaskBoard } from '@/components/task-board'
+import { TaskPageNav } from '@/components/task-page-nav'
 import { ProjectReportPanel } from '@/components/project-report-panel'
 import { RecordForm } from '@/components/record-form'
 import { VerificationActions } from '@/components/verification-actions'
@@ -377,9 +381,14 @@ export default async function AdminPage({
         : 'overview'
       const db = await supabaseServer()
 
+      const needsTasks = needsProjectTasks('ADMIN', activeTab)
+      const needsMembers = needsProjectMembers(activeTab)
+      const taskPage = Math.max(1, Number.parseInt(typeof query.page === 'string' ? query.page : '1', 10) || 1)
+      const pagedTasks = activeTab === 'tasks' || activeTab === 'board'
+
       const [projectTasks, membersRes, vaultActivityRes] = await Promise.all([
-        list('tasks', { limit: 300, eq: { project_id: actualId } }),
-        db
+        needsTasks ? list('tasks', { limit: pagedTasks ? 100 : 300, page: pagedTasks ? taskPage : 1, eq: { project_id: actualId } }) : Promise.resolve({ rows: [] as Entity[], total: 0 }),
+        needsMembers && db
           ? db
               .from('project_members')
               .select('developer_id,profiles!project_members_developer_id_fkey(id,full_name,job_title,status)')
@@ -403,9 +412,9 @@ export default async function AdminPage({
 
       const tabs = [
         ['overview', 'Overview'],
-        ['tasks', `Tasks (${projectTasks.rows.length})`],
+        ['tasks', needsTasks ? `Tasks (${projectTasks.total})` : 'Tasks'],
         ['board', 'Task Board'],
-        ['team', `Team (${memberCount})`],
+        ['team', needsMembers ? `Team (${memberCount})` : 'Team'],
         ['vault', 'Project Vault'],
         ['reports', 'Reports'],
         ['activity', 'Activity'],
@@ -449,13 +458,15 @@ export default async function AdminPage({
               encryptionConfigured={isVaultEncryptionConfigured()}
             />
           ) : activeTab === 'board' ? (
-            <TaskBoard rows={projectTasks.rows} role="ADMIN" hrefBase="/admin/tasks" />
+            <div><TaskBoard rows={projectTasks.rows} role="ADMIN" hrefBase="/admin/tasks" />
+              <TaskPageNav base={`/admin/projects/${actualId}?tab=board`} page={taskPage} total={projectTasks.total} size={100} />
+            </div>
           ) : activeTab === 'reports' ? (
             <ProjectReportPanel projectId={actualId} />
           ) : activeTab === 'tasks' ? (
             <section className="card max-w-4xl p-6">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="font-bold">Project tasks ({projectTasks.rows.length})</h2>
+                <h2 className="font-bold">Project tasks ({projectTasks.total})</h2>
                 <Link
                   className="text-xs font-semibold text-indigo-600 hover:underline"
                   href={`/admin/tasks/new?project_id=${actualId}`}
@@ -485,6 +496,7 @@ export default async function AdminPage({
                   ))}
                 </ul>
               )}
+              <TaskPageNav base={`/admin/projects/${actualId}?tab=tasks`} page={taskPage} total={projectTasks.total} size={100} />
             </section>
           ) : activeTab === 'team' ? (
             <ProjectTeamManager projectId={actualId} projectName={String(record.name || 'this project')} variant="team" />
@@ -855,7 +867,8 @@ export default async function AdminPage({
 
   if (section === 'task-board') {
     if (second) notFound()
-    const data = await list('tasks', { limit: 300 })
+    const page = Math.max(1, Number.parseInt(typeof query.page === 'string' ? query.page : '1', 10) || 1)
+    const data = await list('tasks', { limit: 100, page })
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
@@ -865,6 +878,7 @@ export default async function AdminPage({
           </p>
         )}
         <TaskBoard rows={data.rows} />
+        <TaskPageNav base="/admin/task-board" page={page} total={data.total} size={100} />
       </>
     )
   }
@@ -998,6 +1012,16 @@ export default async function AdminPage({
         <DevelopersTable rows={rows} />
       </>
     )
+  }
+
+  if (section === 'tasks' && !second) {
+    const state = parseTaskListState(query)
+    const data = await listTaskTable(state)
+    return <>
+      <PageHeading title={spec.title} description={spec.description} action={{ href: '/admin/tasks/new', label: 'New task' }} />
+      {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
+      <TaskListTable data={data} state={state} base="/admin/tasks" statuses={spec.statuses || []} title={spec.title} />
+    </>
   }
 
   if (!spec.collection) notFound()

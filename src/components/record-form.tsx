@@ -89,7 +89,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
   useEffect(() => {
     if (hasProvidedChoices || demo) return
     let active = true
-    fetch('/api/options')
+    fetch(`/api/options?kind=${kind}`)
       .then(async response => {
         if (!response.ok) {
           const payload = (await response.json().catch(() => ({}))) as { error?: string }
@@ -109,7 +109,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
     return () => {
       active = false
     }
-  }, [hasProvidedChoices, demo])
+  }, [hasProvidedChoices, demo, kind])
 
   useEffect(() => {
     if (!initial) return

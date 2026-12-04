@@ -16,10 +16,13 @@ DevFlow uses GitHub Actions + Supabase CLI + Vercel:
    - `npm run db:types -- --env=staging --check`
    - Optional Vercel Preview deployment
 3. **Production Branch (`main`)** (`.github/workflows/production-deploy.yml`):
-   - All quality gates above
-   - `npm run db:backup:check -- --env=production`
-   - `npm run db:migrate:production` (validates non-destructive -> checks reconciled baseline -> `--dry-run` -> `supabase db push` -> `db:verify --env=production --strict-catalog`)
-   - Vercel Production deployment **after** database verification succeeds
+   - Pushes run quality gates only; they cannot migrate or deploy.
+   - A manual `workflow_dispatch` on `main` defaults to a dry run. The production job uses the `production` GitHub Environment; configure required reviewers in repository settings before any release.
+   - Every dispatch (including the default dry run) first takes a **read-only logical backup** of Production (`pg_dump`, `public` + `auth`, plus role definitions), restores it into an isolated, loopback-only PostgreSQL 17 service container, and verifies row counts, a catalog/RLS/privilege fingerprint, foreign-key integrity and index validity (`npm run db:backup:logical`). Only then is a run-bound receipt written; `db:backup:check` and `db:migrate:production` refuse to continue without it. There is no manual checkbox or status-flag bypass, and Supabase managed backup/PITR status is informational only. Production is never restored into or modified. See `docs/DATABASE_RECOVERY.md`.
+   - The approved full run additionally requires reconciled migration history, a successful migration dry run, live verification, and all Vercel deployment credentials before it can apply migrations and deploy.
+   - `vercel.json` disables automatic Git deployments. Verify this setting in Vercel and use the approved workflow's explicit CLI deployment only.
+
+Before the Project Tasks release, inspect index name/definition conflicts and build the indexes in `supabase/manual/project_task_read_indexes_concurrent.sql` **one statement at a time in autocommit mode**, first on staging. The transactional `20261204100000` migration verifies that both indexes are valid and correctly defined; it does not build them. Confirm a recoverable backup before the approved production index build. Never run `CREATE INDEX CONCURRENTLY` inside `supabase db push`.
 
 Destructive SQL (`DROP TABLE`, `DROP COLUMN`, `TRUNCATE`, `DELETE FROM`, `DISABLE RLS`, unpaired `DROP POLICY`) is **always blocked on normal pushes**. It can only run via manual `workflow_dispatch` with explicit confirmation (`allow_destructive=true`) and GitHub Environment protection.
 
@@ -121,7 +124,7 @@ npm.cmd run db:types
 
 # Preview and apply staging / production migrations safely
 npm.cmd run db:migrate:staging
-npm.cmd run db:migrate:production
+# Production is released through the approved manual GitHub Actions workflow.
 
 # Standard app verification
 npm.cmd run typecheck

@@ -214,6 +214,32 @@ function buildPassingCatalogSnapshot(): CatalogInspectionPayload {
 }
 
 describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
+  it('keeps production releases manual, backup-gated, and separate from Vercel Git pushes', () => {
+    const workflow = readFileSync(join(process.cwd(), '.github/workflows/production-deploy.yml'), 'utf8')
+    const vercel = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { git?: { deploymentEnabled?: boolean } }
+    expect(workflow).toContain("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
+    expect(workflow).toContain('environment: production')
+    expect(workflow).toContain('default: true')
+    expect(workflow).toContain('db:backup:check -- --env=production --require-backup')
+    expect(workflow).toContain('FLAGS="--require-backup"')
+    expect(workflow).toContain('Check Vercel deployment credentials before migration')
+    expect(vercel.git?.deploymentEnabled).toBe(false)
+    const backupCheck = readFileSync(join(process.cwd(), 'scripts/db/backup-check.ts'), 'utf8')
+    const migrate = readFileSync(join(process.cwd(), 'scripts/db/migrate.ts'), 'utf8')
+    expect(backupCheck).toContain("targetEnv === 'production' || args.includes('--require-backup')")
+    expect(migrate).toContain("targetEnv === 'production' || args.includes('--require-backup')")
+    expect(migrate).toContain('validateBackupReceipt')
+    expect(workflow).toContain('db:backup:logical -- --env=production')
+  })
+
+  it('requires concurrent indexes and validates their definitions before the task view migration', () => {
+    const migration = readFileSync(join(process.cwd(), 'supabase/migrations/20261204100000_project_task_read_indexes.sql'), 'utf8').toLowerCase()
+    const manual = readFileSync(join(process.cwd(), 'supabase/manual/project_task_read_indexes_concurrent.sql'), 'utf8').toLowerCase()
+    expect(migration).toContain('i.indisvalid and i.indisready')
+    expect(migration).toContain('raise exception')
+    expect(migration).not.toMatch(/create index\s+if not exists/)
+    expect(manual.match(/create index concurrently if not exists/g)).toHaveLength(2)
+  })
   it('validates all existing DevFlow migrations with zero errors or destructive findings', () => {
     const res = validateMigrationsDirectory()
     expect(res.files).toEqual([
@@ -224,6 +250,8 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
       '20261203080100_reconcile_pg17_maintain_and_vault_delete_policy.sql',
       '20261203161927_developer_full_project_access.sql',
       '20261203173500_admin_project_task_assignment_workflow.sql',
+      '20261204100000_project_task_read_indexes.sql',
+      '20261204110000_task_list_search_view.sql',
     ])
     expect(res.findings).toEqual([])
     expect(res.hasErrors).toBe(false)
