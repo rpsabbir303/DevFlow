@@ -137,6 +137,10 @@ jobs:
       - name: Enforce verified logical backup gate before migration
         run: npm run db:backup:check -- --env=production --require-backup
 
+      - name: Build required concurrent indexes in autocommit mode (after backup gate)
+        if: inputs.dry_run_only != true
+        run: npm run db:concurrent-indexes -- --env=production
+
       - name: Apply approved non-destructive migrations & verify live production DB
         env:
           CONFIRM_DESTRUCTIVE_MIGRATION: ${{ github.event.inputs.allow_destructive == 'true' && 'YES' || 'NO' }}
@@ -163,7 +167,10 @@ jobs:
           npm install --global vercel@latest
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
-          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          DEPLOY_URL="$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" | tail -n 1)"
+          echo "Deployed URL: $DEPLOY_URL"
+          curl -fsS -o /dev/null "$DEPLOY_URL/login"
+          curl -fsS -o /dev/null "https://devflow-eight-umber.vercel.app/login"
 
       - name: Securely erase temporary backup files
         if: always()
