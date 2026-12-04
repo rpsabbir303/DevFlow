@@ -2,8 +2,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { evaluateCatalogSnapshot, type CatalogInspectionPayload } from './lib/catalog-evaluator.ts'
 import { isSupabaseCliLoggedIn, runSupabaseCli } from './lib/cli-runner.ts'
-import { loadEnvTargetConfig, resolveTargetEnv } from './lib/env.ts'
-import { defaultBackupPaths, validateBackupReceipt } from './lib/logical-backup.ts'
+import { loadEnvTargetConfig, redactSecrets, resolveTargetEnv } from './lib/env.ts'
+import {
+  buildDbPushArgs,
+  defaultBackupPaths,
+  resolveMigrationRemoteTarget,
+  validateBackupReceipt,
+} from './lib/logical-backup.ts'
 import { fetchBackupStatusWithFallback, queryReadOnlyWithFallback } from './lib/management-api.ts'
 import { validateMigrationsDirectory } from './lib/sql-validator.ts'
 
@@ -111,14 +116,25 @@ async function main() {
     }
   }
 
-  // 5. Dry-run first
+  // 5. Dry-run first (production uses the IPv4-compatible Supabase Session Pooler URL)
   const cliEnv: Record<string, string | undefined> = {
     ...(cfg.accessToken ? { SUPABASE_ACCESS_TOKEN: cfg.accessToken } : {}),
     ...(cfg.dbPassword ? { SUPABASE_DB_PASSWORD: cfg.dbPassword } : {}),
   }
 
-  console.log(`\nRunning \`supabase db push --dry-run --remote\` for ${targetEnv}...`)
-  const dryRun = runSupabaseCli(['db', 'push', `--remote=${cfg.projectRef}`, '--dry-run'], {
+  const remoteTarget = await resolveMigrationRemoteTarget(
+    targetEnv,
+    {
+      projectRef: cfg.projectRef,
+      dbPassword: cfg.dbPassword,
+      dbUrl: cfg.dbUrl,
+      accessToken: cfg.accessToken,
+    },
+    process.env,
+  )
+
+  console.log(`\nRunning \`supabase db push --dry-run\` for ${targetEnv} via ${remoteTarget.mode}...`)
+  const dryRun = runSupabaseCli(buildDbPushArgs(remoteTarget.remoteArg, 'dry-run'), {
     env: cliEnv,
     streamOutput: true,
   })
@@ -133,8 +149,8 @@ async function main() {
   }
 
   // 6. Apply approved non-destructive pending migrations
-  console.log(`\nApplying pending migrations to ${targetEnv}...`)
-  const push = runSupabaseCli(['db', 'push', `--remote=${cfg.projectRef}`, '--yes'], {
+  console.log(`\nApplying pending migrations to ${targetEnv} via ${remoteTarget.mode}...`)
+  const push = runSupabaseCli(buildDbPushArgs(remoteTarget.remoteArg, 'apply'), {
     env: cliEnv,
     streamOutput: true,
   })
@@ -167,6 +183,6 @@ async function main() {
 }
 
 main().catch(err => {
-  console.error(err instanceof Error ? err.message : String(err))
+  console.error(redactSecrets(err instanceof Error ? err.message : String(err)))
   process.exitCode = 1
 })

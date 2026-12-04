@@ -619,6 +619,62 @@ export async function resolveSourceConnection(
   )
 }
 
+export function buildPoolerDbUrl(conn: SourceConnection): string {
+  if (!isAllowedSourceHost(conn.host)) {
+    throw new Error('Refusing to build a migration URL for a non-Supabase host.')
+  }
+  if (!Number.isInteger(conn.port) || conn.port < 1 || conn.port > 65535) {
+    throw new Error('Resolved database port is invalid.')
+  }
+  if (!conn.password) {
+    throw new Error('SUPABASE_DB_PASSWORD is required to build the session-pooler connection URL.')
+  }
+  return `postgresql://${encodeURIComponent(conn.user)}:${encodeURIComponent(conn.password)}@${conn.host}:${conn.port}/${encodeURIComponent(conn.database)}?sslmode=require`
+}
+
+export function buildDbPushArgs(remoteTarget: string, mode: 'dry-run' | 'apply'): string[] {
+  return ['db', 'push', `--remote=${remoteTarget}`, mode === 'dry-run' ? '--dry-run' : '--yes']
+}
+
+export async function resolveMigrationRemoteTarget(
+  targetEnv: 'staging' | 'production',
+  cfg: { projectRef: string; dbPassword: string | null; dbUrl?: string | null; accessToken: string | null },
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+  cwd: string = process.cwd(),
+): Promise<{ remoteArg: string; mode: 'session-pooler' | 'db-url' | 'project-ref' }> {
+  if (targetEnv === 'production') {
+    if (!cfg.dbPassword) {
+      throw new Error('SUPABASE_DB_PASSWORD is required for production migrations over the IPv4 session pooler.')
+    }
+    const conn = await resolveSourceConnection(
+      { projectRef: cfg.projectRef, dbPassword: cfg.dbPassword, accessToken: cfg.accessToken },
+      env,
+      fetchImpl,
+      cwd,
+    )
+    return { remoteArg: buildPoolerDbUrl(conn), mode: 'session-pooler' }
+  }
+
+  if (cfg.dbUrl?.trim()) {
+    return { remoteArg: cfg.dbUrl.trim(), mode: 'db-url' }
+  }
+  if (cfg.dbPassword) {
+    try {
+      const conn = await resolveSourceConnection(
+        { projectRef: cfg.projectRef, dbPassword: cfg.dbPassword, accessToken: cfg.accessToken },
+        env,
+        fetchImpl,
+        cwd,
+      )
+      return { remoteArg: buildPoolerDbUrl(conn), mode: 'session-pooler' }
+    } catch {
+      // Staging may still use project-ref when no pooler host is configured.
+    }
+  }
+  return { remoteArg: cfg.projectRef, mode: 'project-ref' }
+}
+
 // ---------------------------------------------------------------------------
 // Docker runner
 // ---------------------------------------------------------------------------
