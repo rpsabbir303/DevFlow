@@ -1,5 +1,6 @@
 import { isSupabaseCliLoggedIn } from './lib/cli-runner.ts'
 import { loadEnvTargetConfig, resolveTargetEnv } from './lib/env.ts'
+import { defaultBackupPaths, validateBackupReceipt } from './lib/logical-backup.ts'
 import { fetchBackupStatusWithFallback } from './lib/management-api.ts'
 
 async function main() {
@@ -10,34 +11,52 @@ async function main() {
   const cliLoggedIn = isSupabaseCliLoggedIn()
 
   console.log(`=== DevFlow Database Backup Check (${targetEnv}) ===`)
+
+  // Production gate: ONLY a freshly restored + verified logical backup satisfies it.
+  // Managed backup / PITR status below is informational and never satisfies the production gate.
+  if (targetEnv === 'production') {
+    const verdict = validateBackupReceipt(defaultBackupPaths().receiptPath, { projectRef: cfg.projectRef })
+    if (verdict.ok) {
+      const r = verdict.receipt
+      console.log(`[PASS] ${verdict.reason}`)
+      console.log(`  Verified at: ${r?.verifiedAt}, tables=${r?.tables}, rows=${r?.totalRows}, postgres=${r?.postgres.restoreMajor}`)
+    } else {
+      console.error(`[FAIL] Verified logical backup required: ${verdict.reason}`)
+      if (requireBackup) process.exitCode = 1
+    }
+  }
+
   if ((!cfg.accessToken && !cliLoggedIn) || !cfg.projectRef) {
-    console.log('[NOT VERIFIED] SUPABASE_ACCESS_TOKEN / Supabase CLI login or project ref is missing; cannot inspect live Supabase physical backups/PITR.')
-    console.log('Never assume a backup exists without checking. Authenticate with `npx supabase login` or set SUPABASE_ACCESS_TOKEN.')
-    if (requireBackup) process.exitCode = 1
+    console.log('[INFO] Managed backup/PITR status not inspected (SUPABASE_ACCESS_TOKEN / CLI login or project ref missing).')
+    if (targetEnv !== 'production' && requireBackup) process.exitCode = 1
     return
   }
 
   const summary = await fetchBackupStatusWithFallback(cfg.projectRef, cfg.accessToken)
   if (!summary.reachable) {
-    console.error(`[FAIL] Unable to verify backup status via Supabase Management API: ${summary.error || 'unknown error'}`)
-    if (requireBackup) process.exitCode = 1
+    console.log(`[INFO] Unable to read managed backup status via Supabase Management API: ${summary.error || 'unknown error'}`)
+    if (targetEnv !== 'production' && requireBackup) process.exitCode = 1
     return
   }
 
-  console.log(`  PITR enabled:           ${summary.pitrEnabled === null ? 'unknown' : summary.pitrEnabled}`)
-  console.log(`  WAL-G enabled:          ${summary.walgEnabled === null ? 'unknown' : summary.walgEnabled}`)
-  console.log(`  Physical backup count:  ${summary.backupCount}`)
+  console.log(`  Managed PITR enabled:    ${summary.pitrEnabled === null ? 'unknown' : summary.pitrEnabled}`)
+  console.log(`  Managed WAL-G enabled:   ${summary.walgEnabled === null ? 'unknown' : summary.walgEnabled}`)
+  console.log(`  Physical backup count:   ${summary.backupCount}`)
   console.log(`  Latest backup timestamp: ${summary.latestBackupTimestamp || 'none'}`)
 
-  const hasProtection = Boolean(summary.pitrEnabled || summary.backupCount > 0)
-  if (!hasProtection) {
-    console.log('[WARN] No physical backups or PITR verified on this project (common on Free tier; use `supabase db dump` logical backups before migrations).')
-    if (requireBackup) {
-      console.error('[FAIL] --require-backup specified and no physical backup or PITR is active.')
-      process.exitCode = 1
+  if (targetEnv !== 'production') {
+    const hasProtection = Boolean(summary.pitrEnabled || summary.backupCount > 0)
+    if (!hasProtection) {
+      console.log('[WARN] No physical backups or PITR verified on this project (common on Free tier; run `npm run db:backup:logical`).')
+      if (requireBackup) {
+        console.error('[FAIL] --require-backup specified and no physical backup or PITR is active.')
+        process.exitCode = 1
+      }
+    } else {
+      console.log('[PASS] Backup protection verified.')
     }
   } else {
-    console.log('[PASS] Backup protection verified.')
+    console.log('[INFO] Managed backup status is informational only; the production gate requires the verified logical backup receipt.')
   }
 }
 

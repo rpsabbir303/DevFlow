@@ -90,7 +90,8 @@ Destructive migrations cannot run automatically. They require explicit `--allow-
 | `npm.cmd run db:verify` | Live security, RLS, Storage, function & grant verification | No (read-only) |
 | `npm.cmd run db:diff` | Runs `supabase db diff` against local shadow / remote | No |
 | `npm.cmd run db:types` | Generates `src/types/database.ts` via Supabase CLI | No |
-| `npm.cmd run db:backup:check` | Verifies physical backup / PITR status via Management API | No (read-only) |
+| `npm.cmd run db:backup:logical` | Read-only logical dump of Production, restored and verified in an isolated PostgreSQL 17 container; writes a run-bound receipt (CI/Linux + Docker) | No (Production is only read) |
+| `npm.cmd run db:backup:check` | Production: requires the verified logical-backup receipt (managed backup/PITR is informational). Staging: physical backup / PITR status | No (read-only) |
 | `npm.cmd run db:test` | Runs static SQL check + Vitest unit/mocked suite + live remote verify (clearly separated) | No |
 | `npm.cmd run db:check` | Runs Vitest `database-foundation.test.ts` contract tests | No |
 | `npm.cmd run db:migrate:staging` | Validate -> reconciliation gate -> dry-run -> apply -> verify staging | Yes (staging only) |

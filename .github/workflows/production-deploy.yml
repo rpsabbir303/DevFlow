@@ -67,6 +67,22 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+    services:
+      # Isolated, throw-away restore target. Bound to the runner loopback only and
+      # discarded with the job. Production is NEVER restored into or written to.
+      restore-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -113,7 +129,12 @@ jobs:
             exit 1
           fi
 
-      - name: Check production backup status before migration
+      - name: Logical backup, isolated PostgreSQL 17 restore & integrity verification
+        run: |
+          umask 077
+          npm run db:backup:logical -- --env=production
+
+      - name: Enforce verified logical backup gate before migration
         run: npm run db:backup:check -- --env=production --require-backup
 
       - name: Apply approved non-destructive migrations & verify live production DB
@@ -143,3 +164,13 @@ jobs:
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Securely erase temporary backup files
+        if: always()
+        run: |
+          root="${RUNNER_TEMP}/devflow-logical-backup"
+          if [ -d "$root" ]; then
+            find "$root" -type f -exec shred -n 1 -z -u {} + || true
+            rm -rf "$root"
+          fi
+          rm -f "${RUNNER_TEMP}/devflow-backup-receipt.json"

@@ -228,7 +228,8 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
     const migrate = readFileSync(join(process.cwd(), 'scripts/db/migrate.ts'), 'utf8')
     expect(backupCheck).toContain("targetEnv === 'production' || args.includes('--require-backup')")
     expect(migrate).toContain("targetEnv === 'production' || args.includes('--require-backup')")
-    expect(migrate).toContain('!backups.reachable || !protectedByBackup')
+    expect(migrate).toContain('validateBackupReceipt')
+    expect(workflow).toContain('db:backup:logical -- --env=production')
   })
 
   it('requires concurrent indexes and validates their definitions before the task view migration', () => {
