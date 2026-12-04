@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEVFLOW_RPCS, DEVFLOW_STORAGE_BUCKETS, DEVFLOW_TABLES } from '../../src/lib/supabase/permissions-matrix'
+import { parseConcurrentIndexStatements, runConcurrentIndexFile } from './lib/concurrent-indexes'
 import { evaluateCatalogSnapshot, type CatalogInspectionPayload } from './lib/catalog-evaluator'
 import { extractProjectRefFromUrl, redactSecrets } from './lib/env'
 import { assertReadOnlySql, parseCliJsonRows } from './lib/management-api'
@@ -252,6 +253,7 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
       '20261203173500_admin_project_task_assignment_workflow.sql',
       '20261204100000_project_task_read_indexes.sql',
       '20261204110000_task_list_search_view.sql',
+      '20261204120000_full_app_performance_indexes.sql',
     ])
     expect(res.findings).toEqual([])
     expect(res.hasErrors).toBe(false)
@@ -381,5 +383,34 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
     expect(parseCliJsonRows('Target: project abcdefghijklmnopqrst\n{"rows":[{"exists":true}]}')).toEqual([{ exists: true }])
     expect(parseCliJsonRows('{"result":[{"ok":1}]}')).toEqual([{ ok: 1 }])
     expect(() => parseCliJsonRows('{"_tag":"Error","error":{"message":"Auth needed"}}')).toThrow('Auth needed')
+  })
+
+  it('validates concurrent index statements, enforces backup gate, and sequences production-deploy steps safely', async () => {
+    const manual = readFileSync(join(process.cwd(), 'supabase/manual/project_task_read_indexes_concurrent.sql'), 'utf8')
+    const parsed = parseConcurrentIndexStatements(manual)
+    expect(parsed).toHaveLength(2)
+    expect(parsed.every(s => /^create index concurrently if not exists/i.test(s))).toBe(true)
+
+    expect(() => parseConcurrentIndexStatements('CREATE INDEX idx_bad ON public.tasks (id);')).toThrow()
+    expect(() =>
+      parseConcurrentIndexStatements('BEGIN; CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_ok ON public.tasks (id);'),
+    ).toThrow()
+
+    await expect(
+      runConcurrentIndexFile({
+        targetEnv: 'production',
+        env: { DEVFLOW_BACKUP_RECEIPT_PATH: join(process.cwd(), 'nonexistent-receipt.json'), SUPABASE_PROJECT_REF: 'abcdefghijklmnopqrst' },
+      }),
+    ).rejects.toThrow(/Verified logical backup required/i)
+
+    const workflow = readFileSync(join(process.cwd(), '.github/workflows/production-deploy.yml'), 'utf8')
+    const checkPos = workflow.indexOf('db:backup:check -- --env=production --require-backup')
+    const concurrentPos = workflow.indexOf('db:concurrent-indexes -- --env=production')
+    const migratePos = workflow.indexOf('npm run db:migrate:production -- $FLAGS')
+    const deployPos = workflow.indexOf('vercel deploy --prebuilt --prod')
+    expect(checkPos).toBeGreaterThan(-1)
+    expect(concurrentPos).toBeGreaterThan(checkPos)
+    expect(migratePos).toBeGreaterThan(concurrentPos)
+    expect(deployPos).toBeGreaterThan(migratePos)
   })
 })

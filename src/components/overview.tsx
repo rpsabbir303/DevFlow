@@ -1,13 +1,15 @@
 import Link from 'next/link'
 import { BarChart3, Bell, CheckCircle2, Clock3, FolderKanban, Users, AlertCircle } from 'lucide-react'
-import { list } from '@/lib/repository'
+import { list, flatten } from '@/lib/repository'
+import { isDemoMode } from '@/lib/config'
 import { dhakaToday, formatDisplayDate } from '@/lib/dates'
 import { titleCase } from '@/config/pages'
 import { currentUser, type Role } from '@/lib/auth'
+import { buildDashboardChartData } from '@/lib/dashboard-charts-data'
+import { supabaseServer } from '@/lib/supabase/server'
 import type { Entity, Page } from '@/types/models'
-import { DataTable } from './data-table'
+import { LazyDashboardCharts, LazyDataTable } from './dynamic-modules'
 import { PageHeading } from './page-heading'
-import { DashboardCharts } from './dashboard-charts'
 
 const emptyPage: Page<Entity> = { rows: [], total: 0 }
 
@@ -21,80 +23,247 @@ export async function Overview({
   const isAdmin = role === 'ADMIN'
   const today = dhakaToday()
   const me = isAdmin ? null : await currentUser()
-  const devFilter = !isAdmin && me ? { developer_id: me.id } : undefined
+  const db = isDemoMode() ? null : await supabaseServer()
 
-  const [tasks, submissions, completedWork, timeEntries, projects, clients, people, notifications] = await Promise.all([
-    list('tasks', { limit: 500 }),
-    list('submissions', { limit: 500, eq: devFilter }),
-    list('completed_work', { limit: 500, eq: devFilter }),
-    list('time_entries', { limit: 500, eq: devFilter }),
-    list('projects', { limit: 500 }),
-    isAdmin ? list('clients', { limit: 500 }) : Promise.resolve(emptyPage),
-    isAdmin ? list('profiles', { limit: 500, eq: { role: 'DEVELOPER' } }) : Promise.resolve(emptyPage),
-    isAdmin ? Promise.resolve(emptyPage) : list('notifications', { limit: 6 }),
-  ])
+  let taskRows: Entity[] = []
+  let totalTaskCount = 0
+  let activeProjectsCount = 0
+  let totalProjectsCount = 0
+  let totalClientsCount = 0
+  let totalDevelopersCount = 0
+  let timeEntryRows: Array<{ work_date?: unknown; duration_minutes?: unknown; [key: string]: unknown }> = []
+  let adminPendingReviews: Array<{ id: string; title: string; developer_name: string; status: string; href: string }> = []
+  let adminPendingCount = 0
+  let devSubmissions: Entity[] = []
+  let devCompletedWork: Entity[] = []
+  let devNotifications: Entity[] = []
+  const errorMessages: Array<string | undefined> = []
 
-  const queryErrors = Array.from(
-    new Set(
-      [
-        tasks.error && `Tasks: ${tasks.error}`,
-        submissions.error && `Submissions: ${submissions.error}`,
-        completedWork.error && `Completed work: ${completedWork.error}`,
-        timeEntries.error && `Time entries: ${timeEntries.error}`,
-        projects.error && `Projects: ${projects.error}`,
-        clients.error && `Clients: ${clients.error}`,
-        people.error && `Developers: ${people.error}`,
-        notifications.error && `Notifications: ${notifications.error}`,
-      ].filter((item): item is string => Boolean(item)),
-    ),
+  if (db) {
+    if (isAdmin) {
+      const [tasksRes, projectsRes, clientsCountRes, devsCountRes, timeRes, subsPendingRes, workPendingRes] =
+        await Promise.all([
+          db
+            .from('tasks')
+            .select('id,title,status,deadline,project_id,created_at,projects(name)')
+            .order('created_at', { ascending: false })
+            .limit(500),
+          db.from('projects').select('id,status').limit(500),
+          db.from('clients').select('id', { count: 'exact', head: true }),
+          db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'DEVELOPER'),
+          db.from('time_entries').select('work_date,duration_minutes').limit(500),
+          db
+            .from('submissions')
+            .select('id,title,status,created_at,profiles!submissions_developer_id_fkey(full_name)', { count: 'exact' })
+            .eq('status', 'PENDING_VERIFICATION')
+            .order('created_at', { ascending: false })
+            .limit(5),
+          db
+            .from('completed_work')
+            .select('id,title,status,created_at,profiles!completed_work_developer_id_fkey(full_name)', { count: 'exact' })
+            .eq('status', 'PENDING_VERIFICATION')
+            .order('created_at', { ascending: false })
+            .limit(5),
+        ])
+
+      if (tasksRes.error) errorMessages.push(`Tasks: ${tasksRes.error.message}`)
+      if (projectsRes.error) errorMessages.push(`Projects: ${projectsRes.error.message}`)
+      if (clientsCountRes.error) errorMessages.push(`Clients: ${clientsCountRes.error.message}`)
+      if (devsCountRes.error) errorMessages.push(`Developers: ${devsCountRes.error.message}`)
+      if (timeRes.error) errorMessages.push(`Time entries: ${timeRes.error.message}`)
+      if (subsPendingRes.error) errorMessages.push(`Submissions: ${subsPendingRes.error.message}`)
+      if (workPendingRes.error) errorMessages.push(`Completed work: ${workPendingRes.error.message}`)
+
+      taskRows = (tasksRes.data || []).map(raw => flatten('tasks', raw as unknown as Record<string, unknown>))
+      totalTaskCount = taskRows.length
+      const projRows = projectsRes.data || []
+      totalProjectsCount = projRows.length
+      activeProjectsCount = projRows.filter(p => p.status === 'ACTIVE').length
+      totalClientsCount = clientsCountRes.count ?? 0
+      totalDevelopersCount = devsCountRes.count ?? 0
+      timeEntryRows = (timeRes.data || []) as Array<{ work_date?: unknown; duration_minutes?: unknown; [key: string]: unknown }>
+
+      const pendingSubs = (subsPendingRes.data || []).map(raw => {
+        const rec = raw as unknown as Record<string, unknown>
+        const prof = rec.profiles as { full_name?: string } | null
+        return {
+          id: String(rec.id),
+          title: String(rec.title || ''),
+          developer_name: prof?.full_name || 'Developer',
+          status: String(rec.status || ''),
+          created_at: String(rec.created_at || ''),
+          href: `/admin/verifications/${String(rec.id)}`,
+        }
+      })
+      const pendingWork = (workPendingRes.data || []).map(raw => {
+        const rec = raw as unknown as Record<string, unknown>
+        const prof = rec.profiles as { full_name?: string } | null
+        return {
+          id: String(rec.id),
+          title: String(rec.title || ''),
+          developer_name: prof?.full_name || 'Developer',
+          status: String(rec.status || ''),
+          created_at: String(rec.created_at || ''),
+          href: `/admin/verifications/work_${String(rec.id)}`,
+        }
+      })
+      adminPendingCount = (subsPendingRes.count ?? pendingSubs.length) + (workPendingRes.count ?? pendingWork.length)
+      adminPendingReviews = [...pendingSubs, ...pendingWork]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 5)
+    } else {
+      const [tasksRes, projectsRes, subsRes, workRes, timeRes, notifsRes] = await Promise.all([
+        db
+          .from('tasks')
+          .select('id,title,status,deadline,project_id,created_at,projects(name)')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        db.from('projects').select('id,status').limit(500),
+        me
+          ? db
+              .from('submissions')
+              .select('id,task_id,title,work_date,status,created_at')
+              .eq('developer_id', me.id)
+              .order('created_at', { ascending: false })
+              .limit(500)
+          : Promise.resolve({ data: [], error: null }),
+        me
+          ? db
+              .from('completed_work')
+              .select('id,title,work_date,status,created_at')
+              .eq('developer_id', me.id)
+              .order('created_at', { ascending: false })
+              .limit(500)
+          : Promise.resolve({ data: [], error: null }),
+        me
+          ? db
+              .from('time_entries')
+              .select('work_date,duration_minutes')
+              .eq('developer_id', me.id)
+              .limit(500)
+          : Promise.resolve({ data: [], error: null }),
+        db
+          .from('notifications')
+          .select('id,title,message,read_at,created_at')
+          .order('created_at', { ascending: false })
+          .limit(4),
+      ])
+
+      if (tasksRes.error) errorMessages.push(`Tasks: ${tasksRes.error.message}`)
+      if (projectsRes.error) errorMessages.push(`Projects: ${projectsRes.error.message}`)
+      if (subsRes.error) errorMessages.push(`Submissions: ${subsRes.error.message}`)
+      if (workRes.error) errorMessages.push(`Completed work: ${workRes.error.message}`)
+      if (timeRes.error) errorMessages.push(`Time entries: ${timeRes.error.message}`)
+      if (notifsRes.error) errorMessages.push(`Notifications: ${notifsRes.error.message}`)
+
+      taskRows = (tasksRes.data || []).map(raw => flatten('tasks', raw as unknown as Record<string, unknown>))
+      totalTaskCount = taskRows.length
+      totalProjectsCount = (projectsRes.data || []).length
+      devSubmissions = (subsRes.data || []) as Entity[]
+      devCompletedWork = (workRes.data || []) as Entity[]
+      timeEntryRows = (timeRes.data || []) as Array<{ work_date?: unknown; duration_minutes?: unknown; [key: string]: unknown }>
+      devNotifications = (notifsRes.data || []) as Entity[]
+    }
+  } else {
+    const devFilter = !isAdmin && me ? { developer_id: me.id } : undefined
+    const [tasks, submissions, completedWork, timeEntries, projects, clients, people, notifications] = await Promise.all([
+      list('tasks', { limit: 500 }),
+      list('submissions', { limit: 500, eq: devFilter }),
+      list('completed_work', { limit: 500, eq: devFilter }),
+      list('time_entries', { limit: 500, eq: devFilter }),
+      list('projects', { limit: 500 }),
+      isAdmin ? list('clients', { limit: 500 }) : Promise.resolve(emptyPage),
+      isAdmin ? list('profiles', { limit: 500, eq: { role: 'DEVELOPER' } }) : Promise.resolve(emptyPage),
+      isAdmin ? Promise.resolve(emptyPage) : list('notifications', { limit: 6 }),
+    ])
+
+    errorMessages.push(
+      tasks.error && `Tasks: ${tasks.error}`,
+      submissions.error && `Submissions: ${submissions.error}`,
+      completedWork.error && `Completed work: ${completedWork.error}`,
+      timeEntries.error && `Time entries: ${timeEntries.error}`,
+      projects.error && `Projects: ${projects.error}`,
+      clients.error && `Clients: ${clients.error}`,
+      people.error && `Developers: ${people.error}`,
+      notifications.error && `Notifications: ${notifications.error}`,
+    )
+
+    taskRows = tasks.rows
+    totalTaskCount = tasks.total
+    totalProjectsCount = projects.total
+    activeProjectsCount = projects.rows.filter(r => r.status === 'ACTIVE').length
+    totalClientsCount = clients.total
+    totalDevelopersCount = people.total
+    timeEntryRows = timeEntries.rows
+    devSubmissions = submissions.rows
+    devCompletedWork = completedWork.rows
+    devNotifications = notifications.rows
+
+    if (isAdmin) {
+      const pendingAll = [
+        ...submissions.rows
+          .filter(r => r.status === 'PENDING_VERIFICATION')
+          .map(r => ({
+            id: r.id,
+            title: String(r.title || ''),
+            developer_name: String(r.developer_name || 'Developer'),
+            status: String(r.status || ''),
+            href: `/admin/verifications/${r.id}`,
+          })),
+        ...completedWork.rows
+          .filter(r => r.status === 'PENDING_VERIFICATION')
+          .map(r => ({
+            id: r.id,
+            title: String(r.title || ''),
+            developer_name: String(r.developer_name || 'Developer'),
+            status: String(r.status || ''),
+            href: `/admin/verifications/work_${r.id}`,
+          })),
+      ]
+      adminPendingCount = pendingAll.length
+      adminPendingReviews = pendingAll.slice(0, 5)
+    }
+  }
+
+  const queryErrors = Array.from(new Set(errorMessages.filter((item): item is string => Boolean(item))))
+
+  const developerRecentSubmissions = [...devSubmissions, ...devCompletedWork].sort((a, b) =>
+    String(b.work_date || b.created_at || '').localeCompare(String(a.work_date || a.created_at || '')),
   )
 
-  const allPendingReviews = [
-    ...submissions.rows
-      .filter(r => r.status === 'PENDING_VERIFICATION')
-      .map(r => ({
-        id: r.id,
-        title: String(r.title || ''),
-        developer_name: String(r.developer_name || 'Developer'),
-        status: String(r.status || ''),
-        href: `/admin/verifications/${r.id}`,
-      })),
-    ...completedWork.rows
-      .filter(r => r.status === 'PENDING_VERIFICATION')
-      .map(r => ({
-        id: r.id,
-        title: String(r.title || ''),
-        developer_name: String(r.developer_name || 'Developer'),
-        status: String(r.status || ''),
-        href: `/admin/verifications/work_${r.id}`,
-      })),
-  ]
+  const totalHours = timeEntryRows.reduce((sum, entry) => sum + Number(entry.duration_minutes || 0) / 60, 0)
 
-  const developerRecentSubmissions = [...submissions.rows, ...completedWork.rows]
-    .sort((a, b) => String(b.work_date || b.created_at || '').localeCompare(String(a.work_date || a.created_at || '')))
+  let approvedTasksCount = 0
+  let revisionTasksCount = 0
+  let activeDevTasksCount = 0
+  let overdueCount = 0
+  for (const t of taskRows) {
+    if (t.status === 'APPROVED') approvedTasksCount += 1
+    if (t.status === 'REVISION_REQUIRED') revisionTasksCount += 1
+    if (t.status === 'IN_PROGRESS' || t.status === 'ASSIGNED') activeDevTasksCount += 1
+    if (t.deadline && String(t.deadline) < today && t.status !== 'APPROVED' && t.status !== 'CANCELLED') {
+      overdueCount += 1
+    }
+  }
 
-  const totalHours = timeEntries.rows.reduce((sum, entry) => sum + Number(entry.duration_minutes || 0) / 60, 0)
-
-  const overdueCount = tasks.rows.filter(
-    r => r.deadline && String(r.deadline) < today && r.status !== 'APPROVED' && r.status !== 'CANCELLED',
-  ).length
+  const chartData = buildDashboardChartData(taskRows, timeEntryRows)
 
   const metrics = isAdmin
     ? ([
-        ['Total clients', clients.total, Users],
-        ['Active projects', projects.rows.filter(r => r.status === 'ACTIVE').length, FolderKanban],
-        ['Developers', people.total, Users],
-        ['Total tasks', tasks.total, BarChart3],
-        ['Completed tasks', tasks.rows.filter(r => r.status === 'APPROVED').length, CheckCircle2],
-        ['Pending reviews', allPendingReviews.length, Clock3],
-        ['Revision required', tasks.rows.filter(r => r.status === 'REVISION_REQUIRED').length, AlertCircle],
+        ['Total clients', totalClientsCount, Users],
+        ['Active projects', activeProjectsCount, FolderKanban],
+        ['Developers', totalDevelopersCount, Users],
+        ['Total tasks', totalTaskCount, BarChart3],
+        ['Completed tasks', approvedTasksCount, CheckCircle2],
+        ['Pending reviews', adminPendingCount, Clock3],
+        ['Revision required', revisionTasksCount, AlertCircle],
         ['Overdue tasks', overdueCount, AlertCircle],
       ] as const)
     : ([
-        ['Assigned projects', projects.total, FolderKanban],
-        ['Project tasks', tasks.total, BarChart3],
-        ['Active tasks', tasks.rows.filter(r => r.status === 'IN_PROGRESS' || r.status === 'ASSIGNED').length, Clock3],
-        ['Completed tasks', tasks.rows.filter(r => r.status === 'APPROVED').length, CheckCircle2],
+        ['Assigned projects', totalProjectsCount, FolderKanban],
+        ['Project tasks', totalTaskCount, BarChart3],
+        ['Active tasks', activeDevTasksCount, Clock3],
+        ['Completed tasks', approvedTasksCount, CheckCircle2],
         ['Pending reviews', developerRecentSubmissions.filter(r => r.status === 'PENDING_VERIFICATION').length, Clock3],
         ['Revision required', developerRecentSubmissions.filter(r => r.status === 'REVISION_REQUIRED').length, AlertCircle],
         ['My logged hours', `${totalHours.toFixed(1)} h`, BarChart3],
@@ -126,7 +295,7 @@ export async function Overview({
           </div>
         ))}
       </div>
-      <DashboardCharts tasks={tasks.rows} timeEntries={timeEntries.rows} />
+      <LazyDashboardCharts chartData={chartData} />
       <div className="grid gap-6 xl:grid-cols-3">
         <section className="xl:col-span-2">
           <div className="mb-3 flex justify-between">
@@ -135,8 +304,8 @@ export async function Overview({
               View all
             </Link>
           </div>
-          <DataTable
-            rows={tasks.rows.slice(0, 6)}
+          <LazyDataTable
+            rows={taskRows.slice(0, 6)}
             columns={['title', 'project_name', 'status', 'deadline']}
             hrefBase={isAdmin ? '/admin/tasks' : '/developer/my-tasks'}
           />
@@ -154,8 +323,8 @@ export async function Overview({
             </div>
             <div className="card divide-y divide-slate-100">
               {isAdmin ? (
-                allPendingReviews.length > 0 ? (
-                  allPendingReviews.slice(0, 5).map(row => (
+                adminPendingReviews.length > 0 ? (
+                  adminPendingReviews.map(row => (
                     <Link className="block p-4 hover:bg-slate-50" key={row.href} href={row.href}>
                       <p className="text-sm font-semibold">{row.title}</p>
                       <p className="muted mt-1 text-xs">
@@ -197,8 +366,8 @@ export async function Overview({
                 </Link>
               </div>
               <div className="card divide-y divide-slate-100">
-                {notifications.rows.length > 0 ? (
-                  notifications.rows.slice(0, 4).map(item => (
+                {devNotifications.length > 0 ? (
+                  devNotifications.slice(0, 4).map(item => (
                     <div key={item.id} className={`p-4 ${!item.read_at ? 'bg-indigo-50/40' : ''}`}>
                       <p className="text-sm font-semibold">{String(item.title || '')}</p>
                       <p className="muted mt-1 text-xs">{String(item.message || '')}</p>

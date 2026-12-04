@@ -139,6 +139,8 @@ export function buildAssetPath(kind: 'avatar' | 'logo', userId: string, ext: str
   return kind === 'logo' ? `branding/${randomUUID()}.${ext}` : `avatars/${userId}/${randomUUID()}.${ext}`
 }
 
+const workspaceAssetUrlCache = new Map<string, { url: string; expiresAt: number }>()
+
 export async function createPrivateSignedUrl(
   db: SupabaseClient,
   bucket: typeof WORK_ATTACHMENTS_BUCKET | typeof WORKSPACE_ASSETS_BUCKET,
@@ -149,4 +151,30 @@ export async function createPrivateSignedUrl(
   const { data, error } = await db.storage.from(bucket).createSignedUrl(path, expiresInSeconds)
   if (error || !data?.signedUrl) return null
   return data.signedUrl
+}
+
+/**
+ * Caches private signed URLs for active-user workspace assets (avatars/logo) whose
+ * storage paths contain random UUIDs, preventing repeated Storage API calls across navigations
+ * and preserving browser image caching across page transitions.
+ */
+export async function getCachedWorkspaceAssetUrl(
+  db: SupabaseClient,
+  path: string | null | undefined,
+  expiresInSeconds = 300,
+): Promise<string | null> {
+  if (!path) return null
+  const now = Date.now()
+  const cached = workspaceAssetUrlCache.get(path)
+  if (cached && cached.expiresAt > now) {
+    return cached.url
+  }
+  const signedUrl = await createPrivateSignedUrl(db, WORKSPACE_ASSETS_BUCKET, path, expiresInSeconds)
+  if (!signedUrl) return null
+  if (workspaceAssetUrlCache.size >= 500) {
+    workspaceAssetUrlCache.clear()
+  }
+  const ttlMs = Math.min(180_000, Math.max(15_000, Math.floor((expiresInSeconds * 1000) / 2)))
+  workspaceAssetUrlCache.set(path, { url: signedUrl, expiresAt: now + ttlMs })
+  return signedUrl
 }

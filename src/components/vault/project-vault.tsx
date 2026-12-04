@@ -30,66 +30,88 @@ interface Props {
   userRole: 'ADMIN' | 'DEVELOPER'
   userId: string
   encryptionConfigured: boolean
+  initialData?: {
+    credentials?: VaultCredentialSummary[]
+    variables?: VaultEnvVarItem[]
+    documents?: VaultDocumentItem[]
+    links?: VaultLinkItem[]
+    activity?: VaultActivityItem[]
+  }
 }
 
-export function ProjectVault({ projectId, projectName, userRole, userId, encryptionConfigured }: Props) {
+type ReloadableSection = 'credentials' | 'env-vars' | 'documents' | 'links'
+
+export function ProjectVault({
+  projectId,
+  projectName,
+  userRole,
+  userId,
+  encryptionConfigured,
+  initialData,
+}: Props) {
+  const hasInitialData = Boolean(initialData)
   const [section, setSection] = useState<VaultSection>('overview')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!hasInitialData)
   const [error, setError] = useState('')
-  const [credentials, setCredentials] = useState<VaultCredentialSummary[]>([])
-  const [variables, setVariables] = useState<VaultEnvVarItem[]>([])
-  const [documents, setDocuments] = useState<VaultDocumentItem[]>([])
-  const [links, setLinks] = useState<VaultLinkItem[]>([])
-  const [activity, setActivity] = useState<VaultActivityItem[]>([])
+  const [credentials, setCredentials] = useState<VaultCredentialSummary[]>(initialData?.credentials || [])
+  const [variables, setVariables] = useState<VaultEnvVarItem[]>(initialData?.variables || [])
+  const [documents, setDocuments] = useState<VaultDocumentItem[]>(initialData?.documents || [])
+  const [links, setLinks] = useState<VaultLinkItem[]>(initialData?.links || [])
+  const [activity, setActivity] = useState<VaultActivityItem[]>(initialData?.activity || [])
   const [activityFilter, setActivityFilter] = useState('')
   const [overviewSearch, setOverviewSearch] = useState('')
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [cRes, eRes, dRes, lRes, aRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}/vault/credentials`, { cache: 'no-store' }),
-        fetch(`/api/projects/${projectId}/vault/env-vars`, { cache: 'no-store' }),
-        fetch(`/api/projects/${projectId}/vault/documents`, { cache: 'no-store' }),
-        fetch(`/api/projects/${projectId}/vault/links`, { cache: 'no-store' }),
-        fetch(`/api/projects/${projectId}/vault/activity?limit=100`, { cache: 'no-store' }),
-      ])
+  const loadSections = useCallback(
+    async (sectionsToLoad?: ReloadableSection[]) => {
+      try {
+        const includeParam =
+          sectionsToLoad && sectionsToLoad.length > 0
+            ? `?include=${encodeURIComponent([...sectionsToLoad, 'activity'].join(','))}&activityLimit=100`
+            : '?activityLimit=100'
+        const res = await fetch(`/api/projects/${projectId}/vault${includeParam}`, { cache: 'no-store' })
+        const data = (await res.json().catch(() => ({}))) as {
+          credentials?: VaultCredentialSummary[]
+          variables?: VaultEnvVarItem[]
+          documents?: VaultDocumentItem[]
+          links?: VaultLinkItem[]
+          activity?: VaultActivityItem[]
+          error?: string
+        }
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load Project Vault.')
+        }
 
-      const [cData, eData, dData, lData, aData] = await Promise.all([
-        cRes.json().catch(() => ({})),
-        eRes.json().catch(() => ({})),
-        dRes.json().catch(() => ({})),
-        lRes.json().catch(() => ({})),
-        aRes.json().catch(() => ({})),
-      ])
-
-      if (!cRes.ok || !eRes.ok || !dRes.ok || !lRes.ok) {
-        const firstErr = cData.error || eData.error || dData.error || lData.error || 'Failed to load Project Vault.'
-        throw new Error(firstErr)
+        setError('')
+        if (data.credentials !== undefined) setCredentials(data.credentials)
+        if (data.variables !== undefined) setVariables(data.variables)
+        if (data.documents !== undefined) setDocuments(data.documents)
+        if (data.links !== undefined) setLinks(data.links)
+        if (data.activity !== undefined) setActivity(data.activity)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load Project Vault.')
+      } finally {
+        setLoading(false)
       }
+    },
+    [projectId],
+  )
 
-      setError('')
-      setCredentials(cData.credentials || [])
-      setVariables(eData.variables || [])
-      setDocuments(dData.documents || [])
-      setLinks(lData.links || [])
-      setActivity(aData.activity || [])
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Project Vault.')
-    } finally {
-      setLoading(false)
-    }
-  }, [projectId])
+  const refreshCredentials = useCallback(() => loadSections(['credentials']), [loadSections])
+  const refreshEnvVars = useCallback(() => loadSections(['env-vars']), [loadSections])
+  const refreshDocuments = useCallback(() => loadSections(['documents']), [loadSections])
+  const refreshLinks = useCallback(() => loadSections(['links']), [loadSections])
 
   useEffect(() => {
+    if (hasInitialData) return
     let active = true
     ;(async () => {
       await Promise.resolve()
-      if (active) await loadAll()
+      if (active) await loadSections()
     })()
     return () => {
       active = false
     }
-  }, [loadAll])
+  }, [hasInitialData, loadSections])
 
   const recentlyUpdated = useMemo(() => {
     const items: Array<{ id: string; type: VaultSection; typeLabel: string; name: string; category: string; updated_at: string }> = [
@@ -288,7 +310,7 @@ export function ProjectVault({ projectId, projectName, userRole, userId, encrypt
           userRole={userRole}
           userId={userId}
           credentials={credentials}
-          onChanged={loadAll}
+          onChanged={refreshCredentials}
         />
       ) : section === 'env-vars' ? (
         <EnvVarsPanel
@@ -296,7 +318,7 @@ export function ProjectVault({ projectId, projectName, userRole, userId, encrypt
           userRole={userRole}
           userId={userId}
           variables={variables}
-          onChanged={loadAll}
+          onChanged={refreshEnvVars}
         />
       ) : section === 'documents' ? (
         <DocumentsPanel
@@ -304,7 +326,7 @@ export function ProjectVault({ projectId, projectName, userRole, userId, encrypt
           userRole={userRole}
           userId={userId}
           documents={documents}
-          onChanged={loadAll}
+          onChanged={refreshDocuments}
         />
       ) : section === 'links' ? (
         <LinksPanel
@@ -312,7 +334,7 @@ export function ProjectVault({ projectId, projectName, userRole, userId, encrypt
           userRole={userRole}
           userId={userId}
           links={links}
-          onChanged={loadAll}
+          onChanged={refreshLinks}
         />
       ) : (
         <div className="card overflow-hidden">

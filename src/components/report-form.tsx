@@ -7,22 +7,29 @@ import { dhakaMonth } from '@/lib/dates'
 
 type Option = { id: string; label: string }
 
-export function ReportForm() {
+export function ReportForm({
+  initialClients,
+  initialDefaultNotes = '',
+}: {
+  initialClients?: Option[]
+  initialDefaultNotes?: string
+} = {}) {
   const router = useRouter()
   const demo = isDemoMode()
-  const [clients, setClients] = useState<Option[]>([])
-  const [loadingClients, setLoadingClients] = useState(!demo)
+  const hasInitialClients = initialClients !== undefined
+  const [clients, setClients] = useState<Option[]>(initialClients ?? [])
+  const [loadingClients, setLoadingClients] = useState(!demo && !hasInitialClients)
   const [clientId, setClientId] = useState('')
   const [period, setPeriod] = useState(() => dhakaMonth())
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(initialDefaultNotes)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (demo) return
+    if (demo || hasInitialClients) return
     let active = true
     Promise.all([
-      fetch('/api/options').then(async response => {
+      fetch('/api/options?kind=reports').then(async response => {
         if (!response.ok) {
           const payload = (await response.json().catch(() => ({}))) as { error?: string }
           throw new Error(payload.error || 'Could not load clients')
@@ -49,7 +56,7 @@ export function ReportForm() {
     return () => {
       active = false
     }
-  }, [demo])
+  }, [demo, hasInitialClients])
 
   async function generate(event: React.FormEvent) {
     event.preventDefault()

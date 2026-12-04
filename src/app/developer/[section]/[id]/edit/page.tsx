@@ -2,9 +2,10 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { isDemoMode } from '@/lib/config'
 import { requireRole } from '@/lib/auth'
+import { loadFormChoices } from '@/lib/form-choices-server'
 import { findResult } from '@/lib/repository'
 import { PageHeading } from '@/components/page-heading'
-import { RecordForm } from '@/components/record-form'
+import { LazyRecordForm } from '@/components/dynamic-modules'
 
 export default async function DeveloperEditRecord({
   params,
@@ -17,7 +18,10 @@ export default async function DeveloperEditRecord({
   if (!isDemoMode() && !z.uuid().safeParse(id).success) notFound()
 
   const kind = section === 'projects' ? 'projects' : 'tasks'
-  const { record, error } = await findResult(kind, id)
+  const [{ record, error }, choices] = await Promise.all([
+    findResult(kind, id),
+    loadFormChoices(kind, 'DEVELOPER'),
+  ])
   if (error) {
     return (
       <>
@@ -39,10 +43,11 @@ export default async function DeveloperEditRecord({
         title={kind === 'projects' ? 'Edit project details' : 'Edit task'}
         description={`Update ${String(record.name || record.title || id)}.`}
       />
-      <RecordForm
+      <LazyRecordForm
         kind={kind}
         id={id}
         initial={record}
+        choices={choices}
         role="DEVELOPER"
         redirectTo={kind === 'projects' ? `/developer/projects/${id}` : `/developer/my-tasks/${id}`}
       />

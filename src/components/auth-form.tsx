@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 import { describeAuthLinkError, EXPIRED_RECOVERY_MESSAGE, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
 import { buildResetPasswordUrl, resolveBrowserOrigin } from '@/lib/site-url'
 import { establishAuthCallbackSession } from '@/lib/supabase/auth-callback'
-import { supabaseBrowser } from '@/lib/supabase/browser'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Mode = 'login' | 'forgot' | 'reset'
 
@@ -35,18 +35,20 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
     }
     const linkError = describeAuthLinkError(readAuthLinkError(search, hash), 'recovery')
 
-    const db = supabaseBrowser()
-    const {
-      data: { subscription },
-    } = db.auth.onAuthStateChange((_event, session) => {
-      if (!active) return
-      if (session) {
-        setSessionReady(true)
-        setVerifying(false)
-      }
-    })
+    let subscription: { unsubscribe: () => void } | null = null
 
     async function initResetSession() {
+      const { supabaseBrowser } = await import('@/lib/supabase/browser')
+      if (!active) return
+      const db = supabaseBrowser()
+      subscription = db.auth.onAuthStateChange((_event, session) => {
+        if (!active) return
+        if (session) {
+          setSessionReady(true)
+          setVerifying(false)
+        }
+      }).data.subscription
+
       await Promise.resolve()
       if (!active) return
       if (linkError) {
@@ -83,10 +85,10 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
       }
     }
 
-    initResetSession()
+    void initResetSession()
     return () => {
       active = false
-      subscription.unsubscribe()
+      subscription?.unsubscribe()
     }
   }, [mode, configured])
 
@@ -94,8 +96,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
     e.preventDefault()
     setError('')
     const trimmedEmail = email.trim()
-    const emailValid = z.email().safeParse(trimmedEmail)
-    if (mode !== 'reset' && !emailValid.success) {
+    if (mode !== 'reset' && !EMAIL_RE.test(trimmedEmail)) {
       setError('Enter a valid email address.')
       return
     }
@@ -113,6 +114,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
     }
     setBusy(true)
     try {
+      const { supabaseBrowser } = await import('@/lib/supabase/browser')
       const db = supabaseBrowser()
       if (mode === 'forgot') {
         const { error: resetError } = await db.auth.resetPasswordForEmail(trimmedEmail, {

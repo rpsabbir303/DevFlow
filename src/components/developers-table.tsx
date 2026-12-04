@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { DeveloperLifecycleStatus } from '@/lib/invitations'
 import { formatDisplayDate } from '@/lib/dates'
@@ -29,10 +29,11 @@ function formatDateCell(value: string | null): string {
 
 export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [statusFilter, setStatusFilter] = useState<string>('')
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
+    const query = deferredSearch.trim().toLowerCase()
     return rows.filter(row => {
       if (statusFilter && row.status !== statusFilter) return false
       if (!query) return true
@@ -43,7 +44,7 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
         developerStatusLabel(row.status).toLowerCase().includes(query)
       )
     })
-  }, [rows, search, statusFilter])
+  }, [rows, deferredSearch, statusFilter])
 
   return (
     <div className="card">

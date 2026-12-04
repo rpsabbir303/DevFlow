@@ -6,26 +6,31 @@ import { requireRole } from '@/lib/auth'
 import { isDemoMode } from '@/lib/config'
 import { getWorkAttachments } from '@/lib/attachments-server'
 import { dhakaToday, formatDisplayDate, safeExternalUrl } from '@/lib/dates'
+import { loadFormChoices, loadTimerInitData } from '@/lib/form-choices-server'
 import { list, findResult, listTaskTable } from '@/lib/repository'
+import { loadProjectReportDataForPage } from '@/lib/project-report-page'
 import { supabaseServer } from '@/lib/supabase/server'
-import { createPrivateSignedUrl, WORKSPACE_ASSETS_BUCKET } from '@/lib/supabase/storage'
+import { getCachedWorkspaceAssetUrl } from '@/lib/supabase/storage'
 import { PageHeading } from '@/components/page-heading'
-import { DataTable } from '@/components/data-table'
-import { TaskListTable } from '@/components/task-list-table'
 import { parseTaskListState } from '@/lib/task-list-query'
-import { needsProjectTasks, needsProjectMembers } from '@/lib/project-task-reads'
+import { needsProjectMembers } from '@/lib/project-task-reads'
 import { Overview } from '@/components/overview'
-import { RecordForm } from '@/components/record-form'
-import { NotificationList } from '@/components/notification-list'
-import { WorkTimer } from '@/components/work-timer'
-import { EvidenceAttachments } from '@/components/evidence-attachments'
-import { ProfileSettingsForm } from '@/components/profile-settings-form'
-import { TaskStatusControl } from '@/components/task-status-control'
-import { TaskBoard } from '@/components/task-board'
 import { TaskPageNav } from '@/components/task-page-nav'
-import { ProjectVault } from '@/components/vault/project-vault'
-import { ProjectReportPanel } from '@/components/project-report-panel'
+import {
+  LazyDataTable,
+  LazyEvidenceAttachments,
+  LazyNotificationList,
+  LazyProfileSettingsForm,
+  LazyProjectReportPanel,
+  LazyProjectVault,
+  LazyRecordForm,
+  LazyTaskBoard,
+  LazyTaskListTable,
+  LazyTaskStatusControl,
+  LazyWorkTimer,
+} from '@/components/dynamic-modules'
 import { isVaultEncryptionConfigured } from '@/lib/vault/crypto'
+import { loadProjectVaultBundle } from '@/lib/vault/server'
 import type { Entity } from '@/types/models'
 
 function renderValue(key: string, value: unknown) {
@@ -58,7 +63,11 @@ export default async function DeveloperPage({
   if (section === 'dashboard' && !id) return <Overview role="DEVELOPER" />
 
   if (section === 'notifications' && !id) {
-    const data = await list('notifications', { limit: 200 })
+    const data = await list('notifications', {
+      limit: 200,
+      select: 'id,title,message,read_at,created_at',
+      includeCount: false,
+    })
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
@@ -67,7 +76,7 @@ export default async function DeveloperPage({
             {data.error}
           </p>
         )}
-        <NotificationList initial={data.rows} />
+        <LazyNotificationList initial={data.rows} />
       </>
     )
   }
@@ -87,7 +96,7 @@ export default async function DeveloperPage({
             {data.error}
           </p>
         )}
-        <TaskBoard rows={data.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+        <LazyTaskBoard rows={data.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
         <TaskPageNav base="/developer/task-board" page={page} total={data.total} size={100} />
       </>
     )
@@ -95,23 +104,21 @@ export default async function DeveloperPage({
 
   if (section === 'my-tasks' && id === 'new') {
     await requireRole('DEVELOPER')
-    const projectIdParam = typeof query.projectId === 'string' && z.uuid().safeParse(query.projectId).success
-      ? query.projectId
-      : undefined
+    const projectIdParam =
+      typeof query.projectId === 'string' && z.uuid().safeParse(query.projectId).success ? query.projectId : undefined
     const initial: Record<string, unknown> = {
       status: 'BACKLOG',
       priority: 'MEDIUM',
       ...(projectIdParam ? { project_id: projectIdParam } : {}),
     }
+    const choices = await loadFormChoices('tasks', 'DEVELOPER')
     return (
       <>
-        <PageHeading
-          title="New project task"
-          description="Create a task in one of your assigned projects."
-        />
-        <RecordForm
+        <PageHeading title="New project task" description="Create a task in one of your assigned projects." />
+        <LazyRecordForm
           kind="tasks"
           initial={initial}
+          choices={choices}
           role="DEVELOPER"
           redirectTo={projectIdParam ? `/developer/projects/${projectIdParam}?tab=tasks` : '/developer/my-tasks'}
         />
@@ -122,21 +129,23 @@ export default async function DeveloperPage({
   if (section === 'submit-work' && !id) {
     const taskIdParam = typeof query.taskId === 'string' ? query.taskId : undefined
     const resubmitParam = typeof query.resubmit === 'string' ? query.resubmit : undefined
+    const [resubmitRes, choices] = await Promise.all([
+      resubmitParam ? findResult('submissions', resubmitParam) : Promise.resolve({ record: null }),
+      loadFormChoices('submissions', 'DEVELOPER'),
+    ])
     let initial: Record<string, unknown> | undefined
-    if (resubmitParam) {
-      const { record } = await findResult('submissions', resubmitParam)
-      if (record) {
-        initial = {
-          task_id: record.task_id,
-          title: record.title,
-          description: record.description,
-          work_date: dhakaToday(),
-          hours: record.hours,
-          notes: record.notes,
-          github_url: record.github_url,
-          figma_url: record.figma_url,
-          live_url: record.live_url,
-        }
+    if (resubmitRes.record) {
+      const record = resubmitRes.record
+      initial = {
+        task_id: record.task_id,
+        title: record.title,
+        description: record.description,
+        work_date: dhakaToday(),
+        hours: record.hours,
+        notes: record.notes,
+        github_url: record.github_url,
+        figma_url: record.figma_url,
+        live_url: record.live_url,
       }
     } else if (taskIdParam) {
       initial = { task_id: taskIdParam, work_date: dhakaToday() }
@@ -144,7 +153,7 @@ export default async function DeveloperPage({
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
-        <RecordForm kind="submissions" initial={initial} role="DEVELOPER" />
+        <LazyRecordForm kind="submissions" initial={initial} choices={choices} role="DEVELOPER" />
       </>
     )
   }
@@ -153,21 +162,23 @@ export default async function DeveloperPage({
     const projectIdParam = typeof query.projectId === 'string' ? query.projectId : undefined
     const clientIdParam = typeof query.clientId === 'string' ? query.clientId : undefined
     const resubmitParam = typeof query.resubmit === 'string' ? query.resubmit : undefined
+    const [resubmitRes, choices] = await Promise.all([
+      resubmitParam ? findResult('completed_work', resubmitParam) : Promise.resolve({ record: null }),
+      loadFormChoices('completed_work', 'DEVELOPER'),
+    ])
     let initial: Record<string, unknown> | undefined
-    if (resubmitParam) {
-      const { record } = await findResult('completed_work', resubmitParam)
-      if (record) {
-        initial = {
-          client_id: record.client_id,
-          project_id: record.project_id,
-          title: record.title,
-          description: record.description,
-          work_date: dhakaToday(),
-          hours: record.hours,
-          category: record.category,
-          notes: record.notes,
-          link_url: record.link_url,
-        }
+    if (resubmitRes.record) {
+      const record = resubmitRes.record
+      initial = {
+        client_id: record.client_id,
+        project_id: record.project_id,
+        title: record.title,
+        description: record.description,
+        work_date: dhakaToday(),
+        hours: record.hours,
+        category: record.category,
+        notes: record.notes,
+        link_url: record.link_url,
       }
     } else if (projectIdParam || clientIdParam) {
       initial = {
@@ -179,7 +190,7 @@ export default async function DeveloperPage({
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
-        <RecordForm kind="completed_work" initial={initial} role="DEVELOPER" />
+        <LazyRecordForm kind="completed_work" initial={initial} choices={choices} role="DEVELOPER" />
       </>
     )
   }
@@ -223,7 +234,7 @@ export default async function DeveloperPage({
             skills: (data.skills as string[] | null) ?? null,
             joined_on: (data.joined_on as string | null) ?? null,
           }
-          avatarUrl = await createPrivateSignedUrl(db, WORKSPACE_ASSETS_BUCKET, data.avatar_path as string | null, 300)
+          avatarUrl = await getCachedWorkspaceAssetUrl(db, data.avatar_path as string | null, 300)
         }
       }
     }
@@ -236,22 +247,47 @@ export default async function DeveloperPage({
             {profileError}
           </p>
         )}
-        <ProfileSettingsForm role="DEVELOPER" profile={profileData} initialAvatarUrl={avatarUrl} />
+        <LazyProfileSettingsForm role="DEVELOPER" profile={profileData} initialAvatarUrl={avatarUrl} />
       </>
     )
   }
 
   if (section === 'time-tracking' && !id) {
     const devUser = await requireRole('DEVELOPER')
+    const db = isDemoMode() ? null : await supabaseServer()
+    const [timerInit, timeData] = await Promise.all([
+      loadTimerInitData(devUser.id, db),
+      list('time_entries', {
+        limit: 500,
+        eq: { developer_id: devUser.id },
+        select: 'id,work_date,duration_minutes,source,notes,created_at,tasks(title,projects(name))',
+        includeCount: false,
+      }),
+    ])
+    const timeChoices = isDemoMode() ? undefined : { task_id: timerInit.tasks }
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} />
-        <WorkTimer />
+        <LazyWorkTimer
+          initialTimer={timerInit.timer}
+          initialServerTime={timerInit.serverTime}
+          initialTasks={isDemoMode() ? undefined : timerInit.tasks}
+        />
         <div className="mb-6">
           <h2 className="mb-3 font-bold">Manual time entry</h2>
-          <RecordForm kind="time_entries" role="DEVELOPER" />
+          <LazyRecordForm kind="time_entries" choices={timeChoices} role="DEVELOPER" />
         </div>
-        <TimeList developerId={devUser.id} />
+        <h2 className="mb-3 font-bold">My time history</h2>
+        {timeData.error && (
+          <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            {timeData.error}
+          </p>
+        )}
+        <LazyDataTable
+          rows={timeData.rows}
+          columns={['task_title', 'project_name', 'work_date', 'duration_minutes', 'source', 'notes']}
+          title="My time history"
+        />
       </>
     )
   }
@@ -279,13 +315,35 @@ export default async function DeveloperPage({
       const activeTab = ['overview', 'tasks', 'board', 'team', 'vault', 'work', 'reports', 'activity'].includes(rawTab)
         ? rawTab
         : 'overview'
-      const db = await supabaseServer()
-      const needsTasks = needsProjectTasks('DEVELOPER', activeTab)
+      const db = isDemoMode() ? null : await supabaseServer()
       const needsMembers = needsProjectMembers(activeTab)
       const taskPage = Math.max(1, Number.parseInt(typeof query.page === 'string' ? query.page : '1', 10) || 1)
       const pagedTasks = activeTab === 'tasks' || activeTab === 'board'
-      const [projectTasks, membersRes, projectWork, vaultActivityRes] = await Promise.all([
-        needsTasks ? list('tasks', { limit: pagedTasks ? 100 : 300, page: pagedTasks ? taskPage : 1, eq: { project_id: id } }) : Promise.resolve({ rows: [] as Entity[], total: 0 }),
+      const showTaskCount = activeTab === 'overview' || pagedTasks
+
+      const [
+        projectTasks,
+        overviewTasksRes,
+        teamFallbackTasksRes,
+        membersRes,
+        projectWork,
+        projectSubsRes,
+        projectTimeRes,
+        vaultActivityRes,
+        vaultBundle,
+        reportInitial,
+      ] = await Promise.all([
+        pagedTasks
+          ? list('tasks', { limit: 100, page: taskPage, eq: { project_id: id } })
+          : isDemoMode() && activeTab !== 'vault' && activeTab !== 'reports'
+            ? list('tasks', { limit: 300, eq: { project_id: id } })
+            : Promise.resolve({ rows: [] as Entity[], total: 0 }),
+        activeTab === 'overview' && db
+          ? db.from('tasks').select('status,estimated_hours').eq('project_id', id).limit(1000)
+          : Promise.resolve({ data: null, error: null }),
+        activeTab === 'team' && db
+          ? db.from('tasks').select('id,task_assignments(profiles(full_name))').eq('project_id', id).limit(300)
+          : Promise.resolve({ data: null, error: null }),
         needsMembers && db
           ? db
               .from('project_members')
@@ -294,8 +352,31 @@ export default async function DeveloperPage({
               .limit(200)
           : Promise.resolve({ data: [], error: null }),
         activeTab === 'work' || activeTab === 'activity'
-          ? list('completed_work', { limit: 200, eq: { project_id: id } })
+          ? list('completed_work', {
+              limit: 200,
+              eq: { project_id: id },
+              select: 'id,title,work_date,hours,status,created_at,profiles!completed_work_developer_id_fkey(full_name)',
+              includeCount: false,
+            })
           : Promise.resolve({ rows: [] as Entity[], total: 0, error: undefined }),
+        (activeTab === 'work' || activeTab === 'activity') && db
+          ? db
+              .from('submissions')
+              .select('id,task_id,title,work_date,hours,status,created_at,profiles!submissions_developer_id_fkey(full_name),tasks!inner(title,project_id)')
+              .eq('tasks.project_id', id)
+              .order('work_date', { ascending: false })
+              .limit(200)
+          : Promise.resolve({ data: [], error: null }),
+        activeTab === 'overview' && db
+          ? db.from('time_entries').select('duration_minutes,tasks!inner(project_id)').eq('tasks.project_id', id).limit(2000)
+          : activeTab === 'work' && db
+            ? db
+                .from('time_entries')
+                .select('id,task_id,work_date,duration_minutes,source,notes,created_at,profiles!time_entries_developer_id_fkey(full_name),tasks!inner(title,project_id)')
+                .eq('tasks.project_id', id)
+                .order('work_date', { ascending: false })
+                .limit(300)
+            : Promise.resolve({ data: [], error: null }),
         activeTab === 'activity' && db
           ? db
               .from('project_resource_activity')
@@ -304,28 +385,15 @@ export default async function DeveloperPage({
               .order('created_at', { ascending: false })
               .limit(100)
           : Promise.resolve({ data: [], error: null }),
+        activeTab === 'vault' && db ? loadProjectVaultBundle(db, id) : Promise.resolve(null),
+        activeTab === 'reports' && db ? loadProjectReportDataForPage(db, id) : Promise.resolve(null),
       ])
 
-      const projectTaskIds = projectTasks.rows.map(t => t.id)
-      const [projectSubsRes, projectTimeRes] =
-        (activeTab === 'work' || activeTab === 'activity' || activeTab === 'overview') && db && projectTaskIds.length > 0
-          ? await Promise.all([
-              db
-                .from('submissions')
-                .select('id,task_id,title,work_date,hours,status,created_at,profiles!submissions_developer_id_fkey(full_name),tasks(title)')
-                .in('task_id', projectTaskIds)
-                .order('work_date', { ascending: false })
-                .limit(200),
-              db
-                .from('time_entries')
-                .select('id,task_id,work_date,duration_minutes,source,notes,created_at,profiles!time_entries_developer_id_fkey(full_name),tasks(title)')
-                .in('task_id', projectTaskIds)
-                .order('work_date', { ascending: false })
-                .limit(300),
-            ])
-          : [{ data: [], error: null }, { data: [], error: null }]
-
-      const activeTasks = projectTasks.rows.filter(t => t.status !== 'CANCELLED')
+      const overviewTaskRows = overviewTasksRes.data
+        ? overviewTasksRes.data.map(r => ({ status: r.status, estimated_hours: r.estimated_hours }))
+        : projectTasks.rows
+      const taskCountTotal = overviewTasksRes.data ? overviewTasksRes.data.length : projectTasks.total
+      const activeTasks = overviewTaskRows.filter(t => t.status !== 'CANCELLED')
       const approvedTasks = activeTasks.filter(t => t.status === 'APPROVED')
       const progress = activeTasks.length ? Math.round((approvedTasks.length / activeTasks.length) * 100) : 0
       const estimatedHours = activeTasks.reduce((sum, t) => sum + Number(t.estimated_hours || 0), 0)
@@ -349,23 +417,35 @@ export default async function DeveloperPage({
           status: profile?.status || undefined,
         })
       }
-      const fallbackNames = Array.from(
-        new Set(
-          projectTasks.rows
-            .flatMap(t => String(t.assignee_name || '').split(','))
-            .map(s => s.trim())
-            .filter(Boolean),
-        ),
-      )
-      for (const name of fallbackNames) {
-        if (!memberList.some(m => m.name === name)) {
-          memberList.push({ id: name, name })
+      if (activeTab === 'team') {
+        const fallbackNames = new Set<string>()
+        if (teamFallbackTasksRes.data) {
+          for (const rawTask of teamFallbackTasksRes.data as Array<{
+            task_assignments?: Array<{ profiles?: { full_name?: string } | null }> | null
+          }>) {
+            for (const a of rawTask.task_assignments || []) {
+              const name = a.profiles?.full_name?.trim()
+              if (name) fallbackNames.add(name)
+            }
+          }
+        } else {
+          for (const t of projectTasks.rows) {
+            for (const s of String(t.assignee_name || '').split(',')) {
+              const name = s.trim()
+              if (name) fallbackNames.add(name)
+            }
+          }
+        }
+        for (const name of fallbackNames) {
+          if (!memberList.some(m => m.name === name)) {
+            memberList.push({ id: name, name })
+          }
         }
       }
 
       const tabs = [
         ['overview', 'Overview'],
-        ['tasks', needsTasks ? `Tasks (${projectTasks.total})` : 'Tasks'],
+        ['tasks', showTaskCount ? `Tasks (${taskCountTotal})` : 'Tasks'],
         ['board', 'Task Board'],
         ['team', needsMembers ? `Team (${memberList.length})` : 'Team'],
         ['vault', 'Project Vault'],
@@ -409,12 +489,13 @@ export default async function DeveloperPage({
           </nav>
 
           {activeTab === 'vault' ? (
-            <ProjectVault
+            <LazyProjectVault
               projectId={id}
               projectName={String(record.name || 'Project')}
               userRole="DEVELOPER"
               userId={devUser.id}
               encryptionConfigured={isVaultEncryptionConfigured()}
+              initialData={vaultBundle && !vaultBundle.error ? vaultBundle : undefined}
             />
           ) : activeTab === 'board' ? (
             <div className="space-y-4">
@@ -424,7 +505,7 @@ export default async function DeveloperPage({
                   + New task
                 </Link>
               </div>
-              <TaskBoard rows={projectTasks.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+              <LazyTaskBoard rows={projectTasks.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
               <TaskPageNav base={`/developer/projects/${id}?tab=board`} page={taskPage} total={projectTasks.total} size={100} />
             </div>
           ) : activeTab === 'tasks' ? (
@@ -600,7 +681,7 @@ export default async function DeveloperPage({
               </section>
             </div>
           ) : activeTab === 'reports' ? (
-            <ProjectReportPanel projectId={id} />
+            <LazyProjectReportPanel projectId={id} initialData={reportInitial} />
           ) : activeTab === 'activity' ? (
             <div className="max-w-4xl space-y-6">
               <section className="card p-6 space-y-4">
@@ -790,7 +871,7 @@ export default async function DeveloperPage({
               Could not load attachments: {att.error}
             </p>
           )}
-          <EvidenceAttachments
+          <LazyEvidenceAttachments
             parentKind={collection}
             parentId={actualId}
             initial={att.items}
@@ -807,7 +888,15 @@ export default async function DeveloperPage({
 
     if (section !== 'my-tasks') notFound()
     if (!isDemoMode() && !z.uuid().safeParse(id).success) notFound()
-    const { record, error: recordError } = await findResult('tasks', id)
+    const [{ record, error: recordError }, taskSubmissions] = await Promise.all([
+      findResult('tasks', id),
+      list('submissions', {
+        limit: 50,
+        eq: { task_id: id },
+        select: 'id,title,work_date,hours,status,profiles!submissions_developer_id_fkey(full_name)',
+        includeCount: false,
+      }),
+    ])
     if (recordError) {
       return (
         <>
@@ -819,13 +908,12 @@ export default async function DeveloperPage({
       )
     }
     if (!record) notFound()
-    const taskSubmissions = await list('submissions', { limit: 50, eq: { task_id: id } })
 
     return (
       <>
         <PageHeading title={String(record.title)} description={`Task ${record.id}`} />
         <div className="mb-5 flex flex-wrap gap-2">
-          <TaskStatusControl id={id} status={String(record.status || 'ASSIGNED')} role="DEVELOPER" />
+          <LazyTaskStatusControl id={id} status={String(record.status || 'ASSIGNED')} role="DEVELOPER" />
           <Link href={`/developer/my-tasks/${id}/edit`} className="btn btn-secondary">
             Edit task
           </Link>
@@ -908,9 +996,23 @@ export default async function DeveloperPage({
 
   if (section === 'my-submissions' || section === 'revisions') {
     const devUser = await requireRole('DEVELOPER')
+    const eqSubs: Record<string, string> =
+      section === 'revisions'
+        ? { developer_id: devUser.id, status: 'REVISION_REQUIRED' }
+        : { developer_id: devUser.id }
     const [assigned, selfReported] = await Promise.all([
-      list('submissions', { limit: 500, eq: { developer_id: devUser.id } }),
-      list('completed_work', { limit: 500, eq: { developer_id: devUser.id } }),
+      list('submissions', {
+        limit: 500,
+        eq: eqSubs,
+        select: 'id,title,work_date,hours,status,review_feedback,created_at,tasks(title)',
+        includeCount: false,
+      }),
+      list('completed_work', {
+        limit: 500,
+        eq: eqSubs,
+        select: 'id,title,work_date,hours,status,review_feedback,created_at,projects(name)',
+        includeCount: false,
+      }),
     ])
     const rows: Entity[] = [
       ...assigned.rows,
@@ -929,7 +1031,7 @@ export default async function DeveloperPage({
             {err}
           </p>
         )}
-        <DataTable
+        <LazyDataTable
           rows={rows}
           columns={spec.columns || []}
           statuses={spec.statuses}
@@ -943,34 +1045,73 @@ export default async function DeveloperPage({
   if (section === 'my-tasks' && !id) {
     const state = parseTaskListState(query)
     const data = await listTaskTable(state)
-    return <>
-      <PageHeading title={spec.title} description={spec.description} action={{ href: '/developer/my-tasks/new', label: 'New task' }} />
-      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary text-xs" href="/developer/task-board">Open Task Board</Link></div>
-      {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
-      <TaskListTable data={data} state={state} base="/developer/my-tasks" statuses={[...(spec.statuses || []), 'CANCELLED']} title={spec.title} />
-    </>
+    return (
+      <>
+        <PageHeading title={spec.title} description={spec.description} action={{ href: '/developer/my-tasks/new', label: 'New task' }} />
+        <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary text-xs" href="/developer/task-board">Open Task Board</Link></div>
+        {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
+        <LazyTaskListTable data={data} state={state} base="/developer/my-tasks" statuses={[...(spec.statuses || []), 'CANCELLED']} title={spec.title} />
+      </>
+    )
   }
 
-  const data = await list(spec.collection, { limit: 500 })
-  let rows = data.rows
   if (section === 'projects') {
-    const allTasks = await list('tasks', { limit: 1000 })
+    const db = isDemoMode() ? null : await supabaseServer()
+    const [data, tasksData] = await Promise.all([
+      list('projects', {
+        limit: 500,
+        select: 'id,name,code,type,status,priority,due_date,clients(name)',
+        includeCount: false,
+      }),
+      db
+        ? db
+            .from('tasks')
+            .select('project_id,status')
+            .neq('status', 'CANCELLED')
+            .limit(2000)
+            .then(({ data: rows, error }) => ({
+              rows: (rows || []) as Array<{ project_id: string; status: string }>,
+              error: error?.message,
+            }))
+        : list('tasks', { limit: 1000, includeCount: false }).then(res => ({
+            rows: res.rows.map(r => ({ project_id: String(r.project_id || ''), status: String(r.status || '') })),
+            error: res.error,
+          })),
+    ])
     const stats = new Map<string, { total: number; approved: number }>()
-    for (const task of allTasks.rows) {
-      if (task.status === 'CANCELLED') continue
-      const pid = String(task.project_id || '')
-      const prev = stats.get(pid) || { total: 0, approved: 0 }
+    for (const task of tasksData.rows) {
+      if (task.status === 'CANCELLED' || !task.project_id) continue
+      const prev = stats.get(task.project_id) || { total: 0, approved: 0 }
       prev.total += 1
       if (task.status === 'APPROVED') prev.approved += 1
-      stats.set(pid, prev)
+      stats.set(task.project_id, prev)
     }
-    rows = data.rows.map(project => {
+    const rows = data.rows.map(project => {
       const s = stats.get(project.id)
       const pct = s && s.total > 0 ? Math.round((s.approved / s.total) * 100) : 0
       return { ...project, progress: `${pct}%` } as Entity
     })
+    const err = Array.from(new Set([data.error, tasksData.error].filter(Boolean))).join(' · ')
+    return (
+      <>
+        <PageHeading title={spec.title} description={spec.description} />
+        {err && (
+          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            {err}
+          </p>
+        )}
+        <LazyDataTable
+          rows={rows}
+          columns={spec.columns || []}
+          statuses={spec.statuses}
+          hrefBase="/developer/projects"
+          title={spec.title}
+        />
+      </>
+    )
   }
 
+  const data = await list(spec.collection, { limit: 500, includeCount: false })
   return (
     <>
       <PageHeading
@@ -990,37 +1131,12 @@ export default async function DeveloperPage({
           {data.error}
         </p>
       )}
-      <DataTable
-        rows={rows}
+      <LazyDataTable
+        rows={data.rows}
         columns={spec.columns || []}
         statuses={spec.statuses}
-        hrefBase={
-          section === 'my-tasks'
-            ? '/developer/my-tasks'
-            : section === 'projects'
-              ? '/developer/projects'
-              : undefined
-        }
+        hrefBase={section === 'my-tasks' ? '/developer/my-tasks' : undefined}
         title={spec.title}
-      />
-    </>
-  )
-}
-
-async function TimeList({ developerId }: { developerId: string }) {
-  const data = await list('time_entries', { limit: 500, eq: { developer_id: developerId } })
-  return (
-    <>
-      <h2 className="mb-3 font-bold">My time history</h2>
-      {data.error && (
-        <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
-          {data.error}
-        </p>
-      )}
-      <DataTable
-        rows={data.rows}
-        columns={['task_title', 'project_name', 'work_date', 'duration_minutes', 'source', 'notes']}
-        title="My time history"
       />
     </>
   )

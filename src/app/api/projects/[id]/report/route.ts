@@ -1,19 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { buildProjectReportPayload } from '@/lib/project-report-server'
 import { authorizeProjectVault } from '@/lib/vault/server'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
 import { WORKSPACE_ASSETS_BUCKET } from '@/lib/supabase/storage'
-
-interface WorkRow {
-  id: string
-  source: 'submission' | 'completed_work'
-  title: string
-  description: string
-  developer: string
-  work_date: string
-  hours: number
-  status: string
-}
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -29,173 +19,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const format = request.nextUrl.searchParams.get('format')?.trim().toLowerCase() || 'json'
 
   const { db } = auth.ctx
-
-  // Load strictly project-scoped data through the authenticated user's RLS session
-  const [projectRes, tasksRes, completedRes, companyRes] = await Promise.all([
-    db
-      .from('projects')
-      .select('id,name,code,type,status,priority,start_date,due_date,clients(name,company_name)')
-      .eq('id', projectId)
-      .maybeSingle(),
-    db
-      .from('tasks')
-      .select('id,title,status,priority,deadline,estimated_hours')
-      .eq('project_id', projectId)
-      .limit(500),
-    db
-      .from('completed_work')
-      .select('id,title,description,work_date,hours,status,profiles!completed_work_developer_id_fkey(full_name)')
-      .eq('project_id', projectId)
-      .order('work_date', { ascending: false })
-      .limit(500),
-    db
-      .from('company_settings')
-      .select('name,email,phone,address,website,logo_path,report_title,report_footer,signature')
-      .limit(1)
-      .maybeSingle(),
-  ])
-
-  const firstErr = projectRes.error || tasksRes.error || completedRes.error || companyRes.error
-  if (firstErr) {
+  const built = await buildProjectReportPayload(db, projectId, periodParam, {
+    includeCompany: format === 'pdf',
+  })
+  if (built.error) {
     return NextResponse.json(
-      { error: formatDatabaseError(firstErr) },
-      { status: databaseErrorStatus(firstErr, 500) },
+      { error: formatDatabaseError(built.error) },
+      { status: databaseErrorStatus(built.error, 500) },
     )
   }
-  if (!projectRes.data) {
+  if (built.notFound || !built.data) {
     return NextResponse.json({ error: 'Project not found.' }, { status: 404 })
   }
 
-  const taskIds = (tasksRes.data || []).map(t => String(t.id))
-  const [submissionsRes, timeRes] = await Promise.all([
-    taskIds.length > 0
-      ? db
-          .from('submissions')
-          .select('id,task_id,title,description,work_date,hours,status,profiles!submissions_developer_id_fkey(full_name)')
-          .in('task_id', taskIds)
-          .order('work_date', { ascending: false })
-          .limit(500)
-      : Promise.resolve({ data: [], error: null }),
-    taskIds.length > 0
-      ? db
-          .from('time_entries')
-          .select('id,task_id,work_date,duration_minutes,source,developer_id')
-          .in('task_id', taskIds)
-          .limit(1000)
-      : Promise.resolve({ data: [], error: null }),
-  ])
-
-  const secondErr = submissionsRes.error || timeRes.error
-  if (secondErr) {
-    return NextResponse.json(
-      { error: formatDatabaseError(secondErr) },
-      { status: databaseErrorStatus(secondErr, 500) },
-    )
-  }
-
-  const inPeriod = (dateStr: unknown) => !periodParam || String(dateStr || '').startsWith(periodParam)
-
-  const workItems: WorkRow[] = [
-    ...(submissionsRes.data || [])
-      .filter(s => inPeriod(s.work_date))
-      .map(s => {
-        const rec = s as Record<string, unknown>
-        const dev = rec.profiles as { full_name?: string } | null
-        return {
-          id: String(rec.id),
-          source: 'submission' as const,
-          title: String(rec.title || ''),
-          description: String(rec.description || ''),
-          developer: dev?.full_name || 'Developer',
-          work_date: String(rec.work_date || ''),
-          hours: Number(rec.hours || 0),
-          status: String(rec.status || ''),
-        }
-      }),
-    ...(completedRes.data || [])
-      .filter(w => inPeriod(w.work_date))
-      .map(w => {
-        const rec = w as Record<string, unknown>
-        const dev = rec.profiles as { full_name?: string } | null
-        return {
-          id: String(rec.id),
-          source: 'completed_work' as const,
-          title: String(rec.title || ''),
-          description: String(rec.description || ''),
-          developer: dev?.full_name || 'Developer',
-          work_date: String(rec.work_date || ''),
-          hours: Number(rec.hours || 0),
-          status: String(rec.status || ''),
-        }
-      }),
-  ].sort((a, b) => b.work_date.localeCompare(a.work_date))
-
-  const filteredTime = (timeRes.data || []).filter(t => inPeriod(t.work_date))
-  const loggedHours = filteredTime.reduce((sum, t) => sum + Number(t.duration_minutes || 0) / 60, 0)
-
-  const tasks = tasksRes.data || []
-  const activeTasks = tasks.filter(t => t.status !== 'CANCELLED')
-  const approvedTasks = activeTasks.filter(t => t.status === 'APPROVED')
-  const inProgressTasks = activeTasks.filter(t => t.status === 'IN_PROGRESS')
-  const revisionTasks = activeTasks.filter(t => t.status === 'REVISION_REQUIRED')
-  const estimatedHours = activeTasks.reduce((sum, t) => sum + Number(t.estimated_hours || 0), 0)
-  const completionPct = activeTasks.length ? Math.round((approvedTasks.length / activeTasks.length) * 100) : 0
-
-  const approvedWork = workItems.filter(w => w.status === 'APPROVED')
-  const pendingWork = workItems.filter(w => w.status === 'PENDING_VERIFICATION')
-  const approvedHours = approvedWork.reduce((sum, w) => sum + w.hours, 0)
-
-  const devMap = new Map<string, { developer: string; approved_items: number; approved_hours: number; total_items: number }>()
-  for (const w of workItems) {
-    const prev = devMap.get(w.developer) || {
-      developer: w.developer,
-      approved_items: 0,
-      approved_hours: 0,
-      total_items: 0,
-    }
-    prev.total_items += 1
-    if (w.status === 'APPROVED') {
-      prev.approved_items += 1
-      prev.approved_hours += w.hours
-    }
-    devMap.set(w.developer, prev)
-  }
-
-  const clientRec = projectRes.data.clients as { name?: string; company_name?: string } | null
-  const reportPayload = {
-    project: {
-      id: String(projectRes.data.id),
-      name: String(projectRes.data.name),
-      code: String(projectRes.data.code),
-      type: String(projectRes.data.type || ''),
-      status: String(projectRes.data.status || ''),
-      priority: String(projectRes.data.priority || ''),
-      start_date: projectRes.data.start_date,
-      due_date: projectRes.data.due_date,
-      client_name: clientRec?.company_name || clientRec?.name || '',
-    },
-    period: periodParam || 'All time',
-    summary: {
-      total_tasks: activeTasks.length,
-      approved_tasks: approvedTasks.length,
-      in_progress_tasks: inProgressTasks.length,
-      revision_tasks: revisionTasks.length,
-      completion_pct: completionPct,
-      estimated_hours: Number(estimatedHours.toFixed(2)),
-      logged_hours: Number(loggedHours.toFixed(2)),
-      approved_work_items: approvedWork.length,
-      pending_work_items: pendingWork.length,
-      approved_hours: Number(approvedHours.toFixed(2)),
-    },
-    developer_breakdown: [...devMap.values()].sort((a, b) => b.approved_hours - a.approved_hours),
-    work_items: workItems,
-  }
-
+  const reportPayload = built.data
   if (format !== 'pdf') {
     return NextResponse.json(reportPayload, { headers: { 'Cache-Control': 'private, no-store' } })
   }
 
-  const company = companyRes.data
+  const company = built.company
+  const workItems = reportPayload.work_items
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)

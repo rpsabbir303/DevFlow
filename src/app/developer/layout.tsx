@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function DeveloperLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole('DEVELOPER')
-  const meta = await getShellHeaderMeta(user.id)
+  const meta = await getShellHeaderMeta(user.id, user.avatarPath ?? null)
   return (
     <AppShell role="DEVELOPER" name={user.name} unreadCount={meta.unreadCount} avatarUrl={meta.avatarUrl}>
       {children}

@@ -86,6 +86,10 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build required staging concurrent indexes (if DB password configured)
+        if: steps.check_secrets.outputs.configured == 'true' && env.SUPABASE_STAGING_DB_PASSWORD != ''
+        run: npm run db:concurrent-indexes -- --env=staging
+
       - name: Reconcile staging baseline & apply non-destructive migrations
         if: steps.check_secrets.outputs.configured == 'true'
         run: npm run db:migrate:staging

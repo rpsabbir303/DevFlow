@@ -1,15 +1,20 @@
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { isDemoMode } from '@/lib/config'
+import { loadFormChoices } from '@/lib/form-choices-server'
 import { findResult } from '@/lib/repository'
 import { PageHeading } from '@/components/page-heading'
-import { RecordForm } from '@/components/record-form'
+import { LazyRecordForm } from '@/components/dynamic-modules'
 
 export default async function EditRecord({ params }: { params: Promise<{ section: string; id: string }> }) {
   const { section, id } = await params
   if (!['clients', 'projects', 'tasks'].includes(section)) notFound()
   if (!isDemoMode() && !z.uuid().safeParse(id).success) notFound()
-  const { record, error } = await findResult(section as 'clients' | 'projects' | 'tasks', id)
+  const kind = section as 'clients' | 'projects' | 'tasks'
+  const [{ record, error }, choices] = await Promise.all([
+    findResult(kind, id),
+    loadFormChoices(kind, 'ADMIN'),
+  ])
   if (error) {
     return (
       <>
@@ -24,7 +29,7 @@ export default async function EditRecord({ params }: { params: Promise<{ section
   return (
     <>
       <PageHeading title={`Edit ${section.slice(0, -1)}`} description={`Update ${String(record.name || record.title || id)}.`} />
-      <RecordForm kind={section as 'clients' | 'projects' | 'tasks'} id={id} initial={record} />
+      <LazyRecordForm kind={kind} id={id} initial={record} choices={choices} />
     </>
   )
 }

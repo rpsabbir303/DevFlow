@@ -15,7 +15,7 @@ import { SearchableMultiSelect, type SelectableItem } from '@/components/searcha
 
 type TeamPayload = {
   members: ProjectMemberRow[]
-  developers: AssignableDeveloper[]
+  developers?: AssignableDeveloper[]
   project_status: string
 }
 
@@ -34,15 +34,18 @@ export function ProjectTeamManager({
   projectId,
   projectName,
   variant = 'team',
+  initialData,
 }: {
   projectId: string
   projectName: string
   variant?: 'team' | 'summary'
+  initialData?: TeamPayload
 }) {
   const router = useRouter()
   const demo = isDemoMode()
-  const [data, setData] = useState<TeamPayload | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<TeamPayload | null>(initialData ?? null)
+  const [loading, setLoading] = useState(!initialData)
+  const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -55,6 +58,7 @@ export function ProjectTeamManager({
   const reload = useCallback(() => setVersion(value => value + 1), [])
 
   useEffect(() => {
+    if (initialData && version === 0) return
     let active = true
     loadJson<TeamPayload>(`/api/projects/${projectId}/members`)
       .then(payload => {
@@ -71,7 +75,7 @@ export function ProjectTeamManager({
     return () => {
       active = false
     }
-  }, [projectId, version])
+  }, [projectId, version, initialData])
 
   const members = useMemo(() => data?.members ?? [], [data])
   const cancelled = data?.project_status === 'CANCELLED'
@@ -103,6 +107,19 @@ export function ProjectTeamManager({
     setPendingRelease(null)
     setSaveError('')
     setPickerOpen(true)
+    if (data && data.developers === undefined && !candidatesLoading) {
+      setCandidatesLoading(true)
+      loadJson<{ developers: AssignableDeveloper[] }>(`/api/projects/${projectId}/members?scope=candidates`)
+        .then(payload => {
+          setData(prev => (prev ? { ...prev, developers: payload.developers } : prev))
+        })
+        .catch(err => {
+          setSaveError(err instanceof Error ? err.message : 'Could not load assignable developers')
+        })
+        .finally(() => {
+          setCandidatesLoading(false)
+        })
+    }
   }
 
   function closeAll() {
@@ -316,7 +333,7 @@ export function ProjectTeamManager({
               <button type="button" className="btn btn-secondary" disabled={busy} onClick={closeAll}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-primary" disabled={busy || loading} onClick={() => submitSelection(selected)}>
+              <button type="button" className="btn btn-primary" disabled={busy || loading || candidatesLoading} onClick={() => submitSelection(selected)}>
                 {busy ? 'Saving...' : 'Save team'}
               </button>
             </>
@@ -341,7 +358,7 @@ export function ProjectTeamManager({
               items={items}
               selected={selected}
               onChange={setSelected}
-              loading={loading}
+              loading={loading || candidatesLoading}
               searchLabel="Search developers"
               searchPlaceholder="Search by name or email"
               noMatchMessage="No developers match your search."
