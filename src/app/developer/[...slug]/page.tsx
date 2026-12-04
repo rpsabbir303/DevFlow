@@ -6,11 +6,14 @@ import { requireRole } from '@/lib/auth'
 import { isDemoMode } from '@/lib/config'
 import { getWorkAttachments } from '@/lib/attachments-server'
 import { dhakaToday, formatDisplayDate, safeExternalUrl } from '@/lib/dates'
-import { list, findResult } from '@/lib/repository'
+import { list, findResult, listTaskTable } from '@/lib/repository'
 import { supabaseServer } from '@/lib/supabase/server'
 import { createPrivateSignedUrl, WORKSPACE_ASSETS_BUCKET } from '@/lib/supabase/storage'
 import { PageHeading } from '@/components/page-heading'
 import { DataTable } from '@/components/data-table'
+import { TaskListTable } from '@/components/task-list-table'
+import { parseTaskListState } from '@/lib/task-list-query'
+import { needsProjectTasks, needsProjectMembers } from '@/lib/project-task-reads'
 import { Overview } from '@/components/overview'
 import { RecordForm } from '@/components/record-form'
 import { NotificationList } from '@/components/notification-list'
@@ -19,6 +22,7 @@ import { EvidenceAttachments } from '@/components/evidence-attachments'
 import { ProfileSettingsForm } from '@/components/profile-settings-form'
 import { TaskStatusControl } from '@/components/task-status-control'
 import { TaskBoard } from '@/components/task-board'
+import { TaskPageNav } from '@/components/task-page-nav'
 import { ProjectVault } from '@/components/vault/project-vault'
 import { ProjectReportPanel } from '@/components/project-report-panel'
 import { isVaultEncryptionConfigured } from '@/lib/vault/crypto'
@@ -69,7 +73,8 @@ export default async function DeveloperPage({
   }
 
   if (section === 'task-board' && !id) {
-    const data = await list('tasks', { limit: 500 })
+    const page = Math.max(1, Number.parseInt(typeof query.page === 'string' ? query.page : '1', 10) || 1)
+    const data = await list('tasks', { limit: 100, page })
     return (
       <>
         <PageHeading
@@ -83,6 +88,7 @@ export default async function DeveloperPage({
           </p>
         )}
         <TaskBoard rows={data.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+        <TaskPageNav base="/developer/task-board" page={page} total={data.total} size={100} />
       </>
     )
   }
@@ -274,9 +280,13 @@ export default async function DeveloperPage({
         ? rawTab
         : 'overview'
       const db = await supabaseServer()
+      const needsTasks = needsProjectTasks('DEVELOPER', activeTab)
+      const needsMembers = needsProjectMembers(activeTab)
+      const taskPage = Math.max(1, Number.parseInt(typeof query.page === 'string' ? query.page : '1', 10) || 1)
+      const pagedTasks = activeTab === 'tasks' || activeTab === 'board'
       const [projectTasks, membersRes, projectWork, vaultActivityRes] = await Promise.all([
-        list('tasks', { limit: 300, eq: { project_id: id } }),
-        db
+        needsTasks ? list('tasks', { limit: pagedTasks ? 100 : 300, page: pagedTasks ? taskPage : 1, eq: { project_id: id } }) : Promise.resolve({ rows: [] as Entity[], total: 0 }),
+        needsMembers && db
           ? db
               .from('project_members')
               .select('developer_id,created_at,profiles!project_members_developer_id_fkey(id,full_name,job_title,skills,status)')
@@ -355,9 +365,9 @@ export default async function DeveloperPage({
 
       const tabs = [
         ['overview', 'Overview'],
-        ['tasks', `Tasks (${projectTasks.rows.length})`],
+        ['tasks', needsTasks ? `Tasks (${projectTasks.total})` : 'Tasks'],
         ['board', 'Task Board'],
-        ['team', `Team (${memberList.length})`],
+        ['team', needsMembers ? `Team (${memberList.length})` : 'Team'],
         ['vault', 'Project Vault'],
         ['work', 'Work & Time'],
         ['reports', 'Reports'],
@@ -415,11 +425,12 @@ export default async function DeveloperPage({
                 </Link>
               </div>
               <TaskBoard rows={projectTasks.rows} role="DEVELOPER" hrefBase="/developer/my-tasks" />
+              <TaskPageNav base={`/developer/projects/${id}?tab=board`} page={taskPage} total={projectTasks.total} size={100} />
             </div>
           ) : activeTab === 'tasks' ? (
             <section className="card max-w-5xl p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-bold">Project tasks ({projectTasks.rows.length})</h2>
+                <h2 className="font-bold">Project tasks ({projectTasks.total})</h2>
                 <div className="flex flex-wrap gap-2">
                   <Link className="btn btn-secondary text-xs" href={`/developer/projects/${id}?tab=board`}>
                     Open task board
@@ -455,6 +466,7 @@ export default async function DeveloperPage({
                   ))}
                 </ul>
               )}
+              <TaskPageNav base={`/developer/projects/${id}?tab=tasks`} page={taskPage} total={projectTasks.total} size={100} />
             </section>
           ) : activeTab === 'team' ? (
             <section className="card max-w-4xl p-6 space-y-4">
@@ -926,6 +938,17 @@ export default async function DeveloperPage({
         />
       </>
     )
+  }
+
+  if (section === 'my-tasks' && !id) {
+    const state = parseTaskListState(query)
+    const data = await listTaskTable(state)
+    return <>
+      <PageHeading title={spec.title} description={spec.description} action={{ href: '/developer/my-tasks/new', label: 'New task' }} />
+      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary text-xs" href="/developer/task-board">Open Task Board</Link></div>
+      {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
+      <TaskListTable data={data} state={state} base="/developer/my-tasks" statuses={[...(spec.statuses || []), 'CANCELLED']} title={spec.title} />
+    </>
   }
 
   const data = await list(spec.collection, { limit: 500 })

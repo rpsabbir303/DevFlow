@@ -2,5 +2,5 @@ export type Status = 'BACKLOG'|'ASSIGNED'|'IN_PROGRESS'|'SUBMITTED_FOR_REVIEW'|'
 export type EntityValue = string | number | boolean | null | string[] | Record<string, unknown> | undefined
 export type Entity = Record<string, EntityValue> & { id: string }
 export type Collection = 'clients'|'projects'|'profiles'|'tasks'|'submissions'|'completed_work'|'time_entries'|'reports'|'notifications'|'activity_logs'
-export interface Query { search?: string; status?: string; page?: number; limit?: number; order?: string; eq?: Record<string, string> }
+export interface Query { search?: string; status?: string; page?: number; limit?: number; order?: string; ascending?: boolean; eq?: Record<string, string> }
 export interface Page<T> { rows: T[]; total: number; error?: string }

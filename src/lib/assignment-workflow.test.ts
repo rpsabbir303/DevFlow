@@ -459,6 +459,39 @@ describe('Assignee options (/api/options)', () => {
     mocks.supabaseServer.mockReset()
   })
 
+  it('loads task form choices without reading the tasks table', async () => {
+    const reads: string[] = []
+    mocks.currentUser.mockResolvedValue(admin)
+    mocks.supabaseServer.mockResolvedValue({
+      from: (table: string) => {
+        reads.push(table)
+        return query({ data: [], error: null })
+      },
+    })
+    const res = await getOptions(new Request('http://localhost/api/options?kind=tasks'))
+    expect(res.status).toBe(200)
+    expect(reads).toContain('projects')
+    expect(reads).toContain('project_members')
+    expect(reads).not.toContain('tasks')
+    expect(reads).not.toContain('clients')
+  })
+
+  it('uses a narrow task lookup for submission choices', async () => {
+    const selections: Array<[string, string]> = []
+    mocks.currentUser.mockResolvedValue(developer)
+    mocks.supabaseServer.mockResolvedValue({
+      from: (table: string) => ({
+        select: (columns: string) => {
+          selections.push([table, columns])
+          return query({ data: [], error: null })
+        },
+      }),
+    })
+    const res = await getOptions(new Request('http://localhost/api/options?kind=submissions'))
+    expect(res.status).toBe(200)
+    expect(selections).toEqual([['tasks', 'id,title,project_id,status']])
+  })
+
   it('scopes admin assignee choices to project members with their project ids', async () => {
     mocks.currentUser.mockResolvedValue(admin)
     mocks.supabaseServer.mockResolvedValue({
@@ -476,7 +509,7 @@ describe('Assignee options (/api/options)', () => {
         return query({ data: [], error: null, count: 0 } as unknown as Result)
       },
     })
-    const res = await getOptions()
+    const res = await getOptions(new Request('http://localhost/api/options'))
     expect(res.status).toBe(200)
     const body = (await res.json()) as { assigned_developer_ids: Array<{ id: string; project_ids: string[]; email: string }> }
     // Only DEVELOPER members are offered, each tagged with every project they belong to.
@@ -488,7 +521,7 @@ describe('Assignee options (/api/options)', () => {
   it('returns no assignee choices to developers', async () => {
     mocks.currentUser.mockResolvedValue(developer)
     mocks.supabaseServer.mockResolvedValue({ from: () => query({ data: [], error: null }) })
-    const res = await getOptions()
+    const res = await getOptions(new Request('http://localhost/api/options'))
     expect(res.status).toBe(200)
     const body = (await res.json()) as { assigned_developer_ids: unknown[] }
     expect(body.assigned_developer_ids).toEqual([])

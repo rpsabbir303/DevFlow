@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import { titleCase } from '@/config/pages'
 import { taskAssigneesOf } from '@/lib/project-assignments'
 import { AssigneeAvatars } from '@/components/assignee-avatars'
 import { TaskAssigneesManager } from '@/components/task-assignees-manager'
+import { beginTaskMove } from '@/lib/task-board-move'
 
 const states = ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED', 'CANCELLED'] as const
 const developerEditableStates = new Set<string>(['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED'])
@@ -28,13 +29,19 @@ export function TaskBoard({
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const pendingIds = useRef(new Set<string>())
 
-  const rows = serverRows.map(row => (overrides[row.id] ? { ...row, status: overrides[row.id] } : row))
-
-  function canMove(currentStatus: string, nextStatus: string) {
-    if (role === 'ADMIN') return true
-    return developerEditableStates.has(currentStatus) && developerEditableStates.has(nextStatus)
-  }
+  const rows = useMemo(
+    () => serverRows.map(row => (overrides[row.id] ? { ...row, status: overrides[row.id] } : row)),
+    [serverRows, overrides],
+  )
+  const columns = useMemo(() => {
+    const grouped = Object.fromEntries(states.map(status => [status, [] as Entity[]])) as Record<string, Entity[]>
+    for (const row of rows) {
+      if (grouped[String(row.status)]) grouped[String(row.status)].push(row)
+    }
+    return grouped
+  }, [rows])
 
   async function moveTask(taskId: string, nextStatus: string) {
     if (demo) {
@@ -42,8 +49,10 @@ export function TaskBoard({
       return
     }
     const existing = rows.find(row => row.id === taskId)
-    if (!existing || existing.status === nextStatus) return
-    if (!canMove(String(existing.status || ''), nextStatus)) {
+    if (!existing) return
+    const move = beginTaskMove(pendingIds.current, role, taskId, String(existing.status || ''), nextStatus)
+    if (move === 'unchanged' || move === 'pending') return
+    if (move === 'forbidden') {
       toast.error('Only Admins can approve, cancel, or reopen approved/cancelled tasks')
       return
     }
@@ -69,6 +78,7 @@ export function TaskBoard({
       })
       toast.error(err instanceof Error ? err.message : 'Could not update task status')
     } finally {
+      pendingIds.current.delete(taskId)
       setBusyId(null)
     }
   }
@@ -78,7 +88,7 @@ export function TaskBoard({
   return (
     <div className="flex gap-4 overflow-x-auto pb-4" aria-label="Task board columns">
       {states.map(status => {
-        const columnRows = rows.filter(r => r.status === status)
+        const columnRows = columns[status]
         const columnAcceptsDrop = !demo && (role === 'ADMIN' || developerEditableStates.has(status))
         return (
           <section

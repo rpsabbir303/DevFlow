@@ -1,5 +1,8 @@
 import type { Collection } from '@/types/models'
 
+/** Security-invoker read views; underlying tables still enforce caller RLS. */
+export const DEVFLOW_READ_VIEWS = ['task_list_rows'] as const
+
 export type SqlPrivilege = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'
 
 export interface TablePermissionSpec {

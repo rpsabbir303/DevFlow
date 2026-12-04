@@ -15,7 +15,7 @@ async function main() {
   }
 
   const dryRunOnly = args.includes('--dry-run')
-  const requireBackup = args.includes('--require-backup')
+  const requireBackup = targetEnv === 'production' || args.includes('--require-backup')
   const wantAllowDestructive = args.includes('--allow-destructive')
   const confirmedDestructive = process.env.CONFIRM_DESTRUCTIVE_MIGRATION === 'YES'
   if (wantAllowDestructive && !confirmedDestructive) {
@@ -97,7 +97,7 @@ async function main() {
     console.log(
       `\nBackup check: reachable=${backups.reachable}, pitr=${backups.pitrEnabled}, backups=${backups.backupCount}, latest=${backups.latestBackupTimestamp || 'none'}`,
     )
-    if (!protectedByBackup && requireBackup) {
+    if ((!backups.reachable || !protectedByBackup) && requireBackup) {
       console.error('Aborted: --require-backup set and no verified physical backup or PITR was found.')
       process.exit(1)
     }

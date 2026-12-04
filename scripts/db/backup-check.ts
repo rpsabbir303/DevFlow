@@ -5,7 +5,7 @@ import { fetchBackupStatusWithFallback } from './lib/management-api.ts'
 async function main() {
   const args = process.argv.slice(2)
   const targetEnv = resolveTargetEnv(args)
-  const requireBackup = args.includes('--require-backup')
+  const requireBackup = targetEnv === 'production' || args.includes('--require-backup')
   const cfg = loadEnvTargetConfig(targetEnv)
   const cliLoggedIn = isSupabaseCliLoggedIn()
 

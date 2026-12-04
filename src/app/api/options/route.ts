@@ -5,19 +5,31 @@ import { supabaseServer } from '@/lib/supabase/server'
 
 type MemberProfile = { id?: string; full_name?: string; email?: string; role?: string; status?: string; job_title?: string | null }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await currentUser()
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 })
 
   // Task assignee choices are an Admin-only workflow: they are always project-scoped
   // (only developers who are already members of a project can be assigned to its tasks).
-  const db = user.role === 'ADMIN' ? await supabaseServer() : null
+  const db = await supabaseServer()
+
+  const kind = new URL(request.url).searchParams.get('kind')
+  const taskForm = kind === 'tasks'
+  const needsClients = !kind || kind === 'projects' || kind === 'completed_work' || kind === 'reports'
+  const needsProjects = !kind || taskForm || kind === 'completed_work'
+  const needsTasks = !kind || kind === 'submissions' || kind === 'time_entries'
 
   const [clients, projects, tasks, memberRows] = await Promise.all([
-    list('clients', { limit: 500 }),
-    list('projects', { limit: 500 }),
-    list('tasks', { limit: 500 }),
-    db
+    needsClients ? list('clients', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+    needsProjects && taskForm && db
+      ? db.from('projects').select('id,name,client_id,status').order('name').limit(500)
+          .then(({ data, error }) => ({ rows: data || [], total: data?.length || 0, error: error?.message }))
+      : needsProjects ? list('projects', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+    needsTasks && kind && db
+      ? db.from('tasks').select('id,title,project_id,status').order('title').limit(500)
+          .then(({ data, error }) => ({ rows: data || [], total: data?.length || 0, error: error?.message }))
+      : needsTasks ? list('tasks', { limit: 500 }) : Promise.resolve({ rows: [], total: 0, error: undefined }),
+    db && user.role === 'ADMIN' && (taskForm || !kind)
       ? db
           .from('project_members')
           .select('project_id,developer_id,profiles!project_members_developer_id_fkey(id,full_name,email,job_title,role,status)')

@@ -5,6 +5,7 @@ import type { NextRequest } from 'next/server'
 import {
   COLLECTION_SELECT_DEPENDENCIES,
   DEVFLOW_RPCS,
+  DEVFLOW_READ_VIEWS,
   DEVFLOW_STORAGE_BUCKETS,
   DEVFLOW_TABLES,
   type SqlPrivilege,
@@ -183,7 +184,7 @@ describe('DevFlow database foundation & permission matrix', () => {
 
     expect(fromMatches.length).toBeGreaterThan(0)
     for (const table of new Set(fromMatches)) {
-      expect(DEVFLOW_TABLES.some(spec => spec.table === table)).toBe(true)
+      expect(DEVFLOW_TABLES.some(spec => spec.table === table) || DEVFLOW_READ_VIEWS.includes(table as typeof DEVFLOW_READ_VIEWS[number])).toBe(true)
     }
     for (const rpc of new Set(rpcMatches)) {
       expect(DEVFLOW_RPCS.some(spec => spec.name === rpc)).toBe(true)
@@ -373,7 +374,7 @@ describe('standardized error propagation across repository, auth, and API routes
       }),
     })
 
-    const response = await getOptions()
+    const response = await getOptions(new Request('http://localhost/api/options'))
     expect(response.status).toBe(500)
     await expect(response.json()).resolves.toMatchObject({
       error: 'Projects: 42501: permission denied for table projects',
