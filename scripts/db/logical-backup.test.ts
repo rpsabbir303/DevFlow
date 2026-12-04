@@ -17,6 +17,8 @@ import {
   FOREIGN_KEYS_SQL,
   INVALID_INDEXES_SQL,
   isAllowedSourceHost,
+  jsonWrap,
+  parsePsqlJsonOutput,
   parseRestorePort,
   POSTGRES_IMAGE,
   resolveSourceConnection,
@@ -62,6 +64,10 @@ interface Scenario {
   sourceMajor: number
   dockerOk: boolean
   failPhase?: string
+  /** Simulates PostgreSQL json_agg(t) multi-line output (`", \n "` between array elements). */
+  multilineJson?: boolean
+  /** Overrides stdout/stderr returned for the first source counts query to test malformed output handling. */
+  malformedCountsResponse?: { stdout: string; stderr?: string }
 }
 
 function scenario(overrides: Partial<Scenario> = {}): Scenario {
@@ -76,6 +82,11 @@ function scenario(overrides: Partial<Scenario> = {}): Scenario {
     dockerOk: true,
     ...overrides,
   }
+}
+
+function formatPgJsonAgg(rows: unknown[]): string {
+  if (rows.length === 0) return '[]\n'
+  return `[${rows.map(r => JSON.stringify(r)).join(', \n ')}]\n`
 }
 
 function makeRunner(sc: Scenario): { runner: DockerRunner; calls: RunSpec[] } {
@@ -101,11 +112,16 @@ function makeRunner(sc: Scenario): { runner: DockerRunner; calls: RunSpec[] } {
       }
       return ok()
     }
-    const json = (rows: unknown[]) => ok(`${JSON.stringify(rows)}\n`)
+    const json = (rows: unknown[]) => ok(sc.multilineJson ? formatPgJsonAgg(rows) : `${JSON.stringify(rows)}\n`)
     if (lastC.startsWith('create database') || lastC.startsWith('drop database')) return ok()
     if (lastC.includes('server_version_num')) return json([{ server_version_num: (isSource ? sc.sourceMajor : sc.restoreMajor) * 10000 + 4 }])
     if (lastC.includes("like 'devflow_restore_%'")) return json([])
-    if (lastC.includes('query_to_xml')) return json(isSource ? sc.sourceCounts(++sourceCountCalls) : sc.restoredCounts())
+    if (lastC.includes('query_to_xml')) {
+      if (isSource && sc.malformedCountsResponse) {
+        return { status: 0, stdout: sc.malformedCountsResponse.stdout, stderr: sc.malformedCountsResponse.stderr ?? '' }
+      }
+      return json(isSource ? sc.sourceCounts(++sourceCountCalls) : sc.restoredCounts())
+    }
     if (lastC.includes("md5(string_agg(item")) return json(isSource ? sc.sourceFingerprint() : sc.restoredFingerprint())
     if (lastC.includes('pg_roles r')) return json([{ rolname: 'anon', rolinherit: true, rolcreaterole: false, rolcreatedb: false, rolbypassrls: false, rolconnlimit: -1, member_of: [] }])
     if (lastC.includes('pg_extension')) return json([{ extname: 'pgcrypto', nspname: 'extensions' }, { extname: 'pg_graphql', nspname: 'graphql' }])
@@ -258,6 +274,34 @@ describe('logical backup restore verification', () => {
     const { promise } = run(scenario(), { cfg: { projectRef: REF, dbPassword: '', accessToken: null } })
     await expect(promise).rejects.toThrow(/SUPABASE_DB_PASSWORD/)
   })
+
+  it('verifies end-to-end when psql returns multi-line PostgreSQL json_agg output across multiple rows', async () => {
+    const { promise } = run(scenario({ multilineJson: true }))
+    const receipt = await promise
+    expect(receipt.verified).toBe(true)
+    expect(receipt.tables).toBe(3)
+    expect(receipt.totalRows).toBe(6)
+  })
+
+  it('fails closed on malformed source query output without leaking raw stdout or credentials', async () => {
+    const { promise } = run(
+      scenario({
+        malformedCountsResponse: {
+          stdout: `sensitive-row-data ${PASSWORD} ${HOST} ${USER}\nnot-json`,
+          stderr: `psql: error: ERROR: permission denied host=${HOST} user=${USER} password=${PASSWORD}\n`,
+        },
+      }),
+    )
+    const err = await promise.then(() => null, e => e as Error)
+    expect(err?.message).toMatch(/source query \(pre-dump row counts\) returned unparseable output/)
+    expect(err?.message).toMatch(/bytes=\d+, lines=2/)
+    expect(err?.message).toContain('ERROR: permission denied')
+    for (const secret of [PASSWORD, HOST, USER, REF, 'sensitive-row-data']) {
+      expect(err?.message).not.toContain(secret)
+    }
+    expect(existsSync(receiptPath)).toBe(false)
+    expect(existsSync(tmpRoot) ? readdirSync(tmpRoot) : []).toEqual([])
+  })
 })
 
 describe('backup receipt gate', () => {
@@ -380,6 +424,36 @@ describe('helpers', () => {
 
   it('strips only the schema-creation line for public', () => {
     expect(stripPublicSchemaCreation('CREATE SCHEMA public;\nCREATE SCHEMA auth;')).toBe('CREATE SCHEMA auth;')
+  })
+
+  it('wraps catalog queries with compact jsonb_agg and parses single-line, multi-line, and SET-prefixed psql output', () => {
+    const wrapped = jsonWrap('select 1 as n')
+    expect(wrapped).toContain('jsonb_agg(t)')
+    expect(wrapped).toContain("'[]'::jsonb")
+    expect(() => assertReadOnlySql(wrapped)).not.toThrow()
+
+    expect(parsePsqlJsonOutput('[]\n')).toEqual([])
+    expect(parsePsqlJsonOutput('[{"a":1},{"a":2}]\n')).toEqual([{ a: 1 }, { a: 2 }])
+    // Actual PostgreSQL json_agg(t) multi-row format: literal ", \n " between elements.
+    expect(parsePsqlJsonOutput(formatPgJsonAgg(BASE_COUNTS))).toEqual(BASE_COUNTS)
+    expect(parsePsqlJsonOutput(formatPgJsonAgg(BASE_COUNTS).replace(/\n/g, '\r\n'))).toEqual(BASE_COUNTS)
+    // Leading psql command tag (e.g. SET before the JSON array).
+    expect(parsePsqlJsonOutput(`SET\n${formatPgJsonAgg(BASE_COUNTS)}`)).toEqual(BASE_COUNTS)
+
+    // Fails closed on empty, non-array, truncated, or error-prefixed output.
+    for (const bad of [
+      '',
+      '   \n  ',
+      '{"schema_name":"public","table_name":"tasks","row_count":3}]',
+      '[{"a":1},',
+      '{"a":1}',
+      'null',
+      '42',
+      'SET\n',
+      'ERROR: permission denied\n[{"a":1}]',
+    ]) {
+      expect(() => parsePsqlJsonOutput(bad)).toThrow()
+    }
   })
 
   it('validates restore port, source host and default paths', () => {
