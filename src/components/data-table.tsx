@@ -15,6 +15,7 @@ import {
 import type { Entity } from '@/types/models'
 import { titleCase } from '@/config/pages'
 import { formatDisplayDate } from '@/lib/dates'
+import { taskDisplayId } from '@/lib/task-id'
 
 type Props = { rows: Entity[]; columns: string[]; hrefBase?: string; statuses?: string[]; title?: string }
 
@@ -66,6 +67,9 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
             header: () => titleCase(column),
             cell: ({ getValue }: { getValue: () => unknown }) => {
               const value = getValue()
+              if (column === 'id' && (hrefBase === '/admin/tasks' || hrefBase === '/developer/my-tasks')) {
+                return <span title={String(value)}>{taskDisplayId(String(value))}</span>
+              }
               if (column === 'status' || column === 'priority') {
                 return (
                   <span

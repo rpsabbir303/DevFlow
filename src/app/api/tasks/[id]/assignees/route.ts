@@ -4,6 +4,7 @@ import { currentUser } from '@/lib/auth'
 import { assignmentErrorStatus, type AssignableDeveloper } from '@/lib/project-assignments'
 import { formatDatabaseError } from '@/lib/supabase/errors'
 import { supabaseServer } from '@/lib/supabase/server'
+import { addedAssigneeIds, notifyTaskAssignees, readTaskAssigneeIds } from '@/lib/task-assignment-email'
 
 const putSchema = z.object({
   developer_ids: z.array(z.uuid()).max(100),
@@ -107,12 +108,27 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const db = await supabaseServer()
   if (!db) return NextResponse.json({ error: 'Supabase unavailable' }, { status: 503 })
 
+  let previousAssignees: string[] | undefined
+  try {
+    previousAssignees = await readTaskAssigneeIds(db, id)
+  } catch {
+    console.error('Task assignment email comparison failed', { taskId: id })
+  }
+
   const { error } = await db.rpc('update_task_assignments', {
     p_task_id: id,
     p_developer_ids: Array.from(new Set(parsed.data.developer_ids)),
   })
   if (error) {
     return NextResponse.json({ error: formatDatabaseError(error) }, { status: assignmentErrorStatus(error) })
+  }
+  if (previousAssignees) {
+    try {
+      const currentAssignees = await readTaskAssigneeIds(db, id)
+      await notifyTaskAssignees(db, id, addedAssigneeIds(previousAssignees, currentAssignees), auth.user!.name, request.nextUrl?.origin || new URL(request.url).origin)
+    } catch {
+      console.error('Task assignment email comparison failed after update', { taskId: id })
+    }
   }
   return NextResponse.json({ ok: true })
 }

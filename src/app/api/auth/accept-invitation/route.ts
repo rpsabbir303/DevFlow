@@ -180,6 +180,7 @@ export async function POST(request: NextRequest) {
     email_confirm: true,
     ban_duration: 'none',
     app_metadata: { active_invitation_id: null },
+    user_metadata: { activation_email: false },
   })
   if (passwordError) {
     return NextResponse.json({ error: passwordError.message }, { status: 400 })

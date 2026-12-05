@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isDemoMode } from './config'
 import type { FormKind } from './forms'
 import { supabaseServer } from './supabase/server'
+import { taskDisplayId } from './task-id'
 
 export type FormChoice = {
   id: string
@@ -78,7 +79,7 @@ export async function loadFormChoices(
   if (needsTasks && !tasksRes.error) {
     out.task_id = (tasksRes.data || []).map(r => ({
       id: String(r.id),
-      label: String(r.title),
+      label: `${taskDisplayId(String(r.id))} · ${String(r.title)}`,
       project_id: r.project_id ? String(r.project_id) : undefined,
       status: String(r.status || 'BACKLOG'),
     }))
@@ -185,7 +186,7 @@ export async function loadTimerInitData(
 
   const tasks = (tasksRes.data || []).map(t => ({
     id: String(t.id),
-    label: String(t.title),
+    label: `${taskDisplayId(String(t.id))} · ${String(t.title)}`,
   }))
 
   return { timer, serverTime: new Date().toISOString(), tasks }

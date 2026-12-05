@@ -31,3 +31,12 @@ enable_signup = false
 [auth.email]
 enable_signup = false
 enable_confirmations = true
+
+[auth.email.template.invite]
+subject = "Activate your DevFlow account"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+# Existing unactivated users receive a recovery-type link when an invitation is resent.
+subject = "{{ if .Data.activation_email }}Activate your DevFlow account{{ else }}Reset your DevFlow password{{ end }}"
+content_path = "./supabase/templates/recovery.html"

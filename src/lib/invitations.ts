@@ -358,7 +358,7 @@ export async function deliverSupabaseInvitationEmail(
     // Ensure previously cancelled/banned user is unbanned and tracks the latest invitation ID
     const { error: unbanError } = await admin.auth.admin.updateUserById(existingUserId, {
       ban_duration: 'none',
-      user_metadata: { full_name: fullName, invited: true },
+      user_metadata: { full_name: fullName, invited: true, activation_email: true },
       app_metadata: { active_invitation_id: invitationId },
     })
     if (unbanError) {

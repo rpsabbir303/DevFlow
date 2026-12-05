@@ -7,6 +7,7 @@ import { TaskPageNav } from '@/components/task-page-nav'
 import { parseTaskListState } from './task-list-query'
 import { beginTaskMove } from './task-board-move'
 import { TaskBoard } from '@/components/task-board'
+import { taskDisplayId } from './task-id'
 
 const mocks = vi.hoisted(() => ({ supabaseServer: vi.fn() }))
 vi.mock('@/lib/config', () => ({ isDemoMode: () => false }))
@@ -50,6 +51,18 @@ function viewDatabase(allowedProject: string) {
 }
 
 describe('rendered task listing and role boundaries', () => {
+  it('shows one short ID on the list and board while links retain the UUID', () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const row = { id, title: 'Build API', project_name: 'Alpha', assignee_name: 'Ayesha', priority: 'HIGH', status: 'ASSIGNED', deadline: null }
+    const state = parseTaskListState({})
+    const list = renderToStaticMarkup(<TaskListTable data={{ rows: [row], total: 1 }} state={state} base="/admin/tasks" statuses={[]} title="Tasks" />)
+    const board = renderToStaticMarkup(<TaskBoard rows={[row]} />)
+    for (const markup of [list, board]) {
+      expect(markup).toContain(taskDisplayId(id))
+      expect(markup).toContain(`title="${id}"`)
+      expect(markup).toContain(`/admin/tasks/${id}`)
+    }
+  })
   it('renders 25-row page links and preserves filters for Admin and Developer', () => {
     const state = parseTaskListState({ page: '2', search: 'Alpha', status: 'BACKLOG', sort: 'project_name', direction: 'asc' })
     const data = { rows: [{ id: 'task-1', title: 'Task', project_name: 'Alpha', assignee_name: 'Ayesha', priority: 'MEDIUM', status: 'BACKLOG', deadline: null }], total: 60 }

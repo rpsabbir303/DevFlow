@@ -13,6 +13,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { getCachedWorkspaceAssetUrl } from '@/lib/supabase/storage'
 import { PageHeading } from '@/components/page-heading'
 import { parseTaskListState } from '@/lib/task-list-query'
+import { taskDisplayId } from '@/lib/task-id'
 import { needsProjectMembers } from '@/lib/project-task-reads'
 import { Overview } from '@/components/overview'
 import { TaskPageNav } from '@/components/task-page-nav'
@@ -911,7 +912,7 @@ export default async function DeveloperPage({
 
     return (
       <>
-        <PageHeading title={String(record.title)} description={`Task ${record.id}`} />
+        <PageHeading title={String(record.title)} description={`Task ${taskDisplayId(String(record.id))}`} />
         <div className="mb-5 flex flex-wrap gap-2">
           <LazyTaskStatusControl id={id} status={String(record.status || 'ASSIGNED')} role="DEVELOPER" />
           <Link href={`/developer/my-tasks/${id}/edit`} className="btn btn-secondary">

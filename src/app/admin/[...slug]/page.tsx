@@ -15,6 +15,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { getCachedWorkspaceAssetUrl } from '@/lib/supabase/storage'
 import { PageHeading } from '@/components/page-heading'
 import { parseTaskListState } from '@/lib/task-list-query'
+import { taskDisplayId } from '@/lib/task-id'
 import { needsProjectMembers } from '@/lib/project-task-reads'
 import { Overview } from '@/components/overview'
 import { AdminAnalytics } from '@/components/admin-analytics'
@@ -918,7 +919,7 @@ export default async function AdminPage({
       <>
         <PageHeading
           title={String(record.name || record.title || record.full_name || record.id)}
-          description={`${spec.title} / ${record.id}`}
+          description={`${spec.title} / ${section === 'tasks' ? taskDisplayId(String(record.id)) : record.id}`}
         />
         {['clients', 'projects', 'tasks'].includes(section) && (
           <div className="mb-5 flex flex-wrap items-center gap-2">

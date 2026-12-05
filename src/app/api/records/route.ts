@@ -5,6 +5,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { databaseErrorStatus, formatDatabaseError } from '@/lib/supabase/errors'
 import { schemas, type FormKind } from '@/lib/forms'
 import { isFinalTaskStatus } from '@/lib/project-assignments'
+import { addedAssigneeIds, notifyTaskAssignees, readTaskAssigneeIds } from '@/lib/task-assignment-email'
 
 const DEV_ALLOWED_TASK_STATUSES = new Set([
   'BACKLOG',
@@ -120,6 +121,9 @@ async function mutate(request: NextRequest, update: boolean) {
     }
     const { data, error } = await db.rpc('create_task', { p_payload: values })
     if (error) return NextResponse.json({ error: formatDatabaseError(error) }, { status: databaseErrorStatus(error) })
+    if (user.role === 'ADMIN' && Array.isArray(values.assigned_developer_ids) && values.assigned_developer_ids.length > 0) {
+      await notifyTaskAssignees(db, String(data), [...new Set(values.assigned_developer_ids.map(String))], user.name, request.nextUrl?.origin || new URL(request.url).origin)
+    }
     return NextResponse.json({ id: data })
   }
 
@@ -148,6 +152,7 @@ async function mutate(request: NextRequest, update: boolean) {
   }
 
   let taskAssignees: string[] | undefined
+  let previousAssignees: string[] | undefined
   let existingTaskStatus: string | undefined
   if (input.kind === 'tasks') {
     const rawAssignees = values.assigned_developer_ids
@@ -213,6 +218,13 @@ async function mutate(request: NextRequest, update: boolean) {
         }
       }
     }
+    if (user.role === 'ADMIN' && taskAssignees !== undefined) {
+      try {
+        previousAssignees = await readTaskAssigneeIds(db, input.id!)
+      } catch {
+        console.error('Task assignment email comparison failed', { taskId: input.id })
+      }
+    }
   }
 
   if (update) {
@@ -229,6 +241,14 @@ async function mutate(request: NextRequest, update: boolean) {
       })
       if (assignError) {
         return NextResponse.json({ error: formatDatabaseError(assignError) }, { status: databaseErrorStatus(assignError) })
+      }
+      if (user.role === 'ADMIN' && previousAssignees) {
+        try {
+          const currentAssignees = await readTaskAssigneeIds(db, input.id!)
+          await notifyTaskAssignees(db, input.id!, addedAssigneeIds(previousAssignees, currentAssignees), user.name, request.nextUrl?.origin || new URL(request.url).origin)
+        } catch {
+          console.error('Task assignment email comparison failed after update', { taskId: input.id })
+        }
       }
     }
 

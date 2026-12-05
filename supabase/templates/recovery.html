@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{ if .Data.activation_email }}Activate your DevFlow account{{ else }}Reset your DevFlow password{{ end }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f7fb;color:#17253e;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">
+  <div style="display:none;font-size:1px;line-height:1px;color:#f4f7fb;max-height:0;max-width:0;opacity:0;overflow:hidden">{{ if .Data.activation_email }}Your DevFlow invitation is ready to accept.{{ else }}Use your secure link to reset your DevFlow password.{{ end }}</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;background-color:#f4f7fb">
+    <tr><td align="center" style="padding:24px 12px 32px">
+      <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:600px;border-collapse:separate;background-color:#ffffff;border:1px solid #e5eaf2;border-radius:16px">
+        <tr><td style="padding:24px 24px 22px;background-color:#17233d;border-radius:16px 16px 0 0">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>
+            <td style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:23px;font-weight:700;line-height:28px;letter-spacing:-0.5px">Dev<span style="color:#a5b4fc">Flow</span></td>
+            <td align="right" style="color:#cbd5e1;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;line-height:18px;letter-spacing:1.4px;text-transform:uppercase">ACCOUNT SECURITY</td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="height:4px;background-color:#6366f1;font-size:0;line-height:4px">&nbsp;</td></tr>
+        <tr><td style="padding:32px 24px 28px">
+          <p style="margin:0 0 12px;color:#475569;font-size:14px;line-height:22px">Hi {{ if .Data.full_name }}{{ .Data.full_name }}{{ else }}there{{ end }},</p>
+          {{ if .Data.activation_email }}
+          <h1 style="margin:0 0 12px;color:#17233d;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:700;line-height:33px;letter-spacing:-0.5px">Your DevFlow invitation is ready</h1>
+          <p style="margin:0 0 26px;color:#52627a;font-size:15px;line-height:24px">Welcome to DevFlow. You've been invited to join the workspace as a Developer. Activate your account to get started.</p>
+          {{ else }}
+          <h1 style="margin:0 0 12px;color:#17233d;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:700;line-height:33px;letter-spacing:-0.5px">Reset your password</h1>
+          <p style="margin:0 0 26px;color:#52627a;font-size:15px;line-height:24px">We received a request to reset the password for your DevFlow account. Choose a new password using the secure link below.</p>
+          {{ end }}
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;background-color:#f8faff;border:1px solid #e5eaf2;border-radius:12px"><tr><td style="padding:22px 20px 5px">
+            <p style="margin:0 0 17px;color:#64748b;font-size:11px;font-weight:700;line-height:16px;letter-spacing:1px;text-transform:uppercase">ACCOUNT</p>
+            {{ if .Data.activation_email }}
+            <p style="margin:0 0 5px;color:#64748b;font-size:11px;font-weight:700;line-height:16px;letter-spacing:1px;text-transform:uppercase">Developer name</p>
+            <p style="margin:0 0 17px;color:#17253e;font-size:14px;font-weight:600;line-height:21px">{{ if .Data.full_name }}{{ .Data.full_name }}{{ else }}Your DevFlow account{{ end }}</p>
+            {{ end }}
+            <p style="margin:0 0 5px;color:#64748b;font-size:11px;font-weight:700;line-height:16px;letter-spacing:1px;text-transform:uppercase">Email</p>
+            <p style="margin:0 0 17px;color:#17253e;font-size:14px;font-weight:600;line-height:21px;word-break:break-word">{{ .Email }}</p>
+            {{ if .Data.activation_email }}
+            <p style="margin:0 0 5px;color:#64748b;font-size:11px;font-weight:700;line-height:16px;letter-spacing:1px;text-transform:uppercase">Assigned role</p>
+            <p style="margin:0 0 17px;color:#17253e;font-size:14px;font-weight:600;line-height:21px">Developer</p>
+            {{ end }}
+            <p style="margin:0 0 5px;color:#64748b;font-size:11px;font-weight:700;line-height:16px;letter-spacing:1px;text-transform:uppercase">Workspace</p>
+            <p style="margin:0 0 17px;color:#17253e;font-size:14px;font-weight:600;line-height:21px">DevFlow</p>
+          </td></tr></table>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0;border-collapse:collapse"><tr><td align="center" bgcolor="#4f46e5" style="border-radius:8px;background-color:#4f46e5">
+            <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ .ConfirmationURL }}" style="height:48px;v-text-anchor:middle;width:210px" arcsize="16%" stroke="f" fillcolor="#4f46e5"><w:anchorlock xmlns:w="urn:schemas-microsoft-com:office:word"/><center style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold">{{ if .Data.activation_email }}Activate My Account{{ else }}Reset Password{{ end }}</center></v:roundrect><![endif]-->
+            <!--[if !mso]><!-- --><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 22px;border-radius:8px;background-color:#4f46e5;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;line-height:18px;text-align:center;text-decoration:none">{{ if .Data.activation_email }}Activate My Account{{ else }}Reset Password{{ end }}</a><!--<![endif]-->
+          </td></tr></table>
+          <p style="margin:22px 0 0;color:#52627a;font-size:13px;line-height:21px"><strong style="color:#17253e">For your security:</strong> This link expires automatically and can be used once. {{ if .Data.activation_email }}If it has expired, ask your DevFlow administrator to resend the invitation.{{ else }}If it has expired, request a new password reset link.{{ end }}</p>
+          <p style="margin:14px 0 0;color:#64748b;font-size:12px;line-height:19px">If the button doesn't work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#4338ca;text-decoration:underline;word-break:break-all">{{ .ConfirmationURL }}</a></p>
+          {{ if .Data.activation_email }}
+          <p style="margin:20px 0 0;color:#64748b;font-size:12px;line-height:19px">Need help? Contact the administrator who invited you.</p>
+          {{ else }}
+          <p style="margin:20px 0 0;color:#52627a;font-size:13px;line-height:21px">Didn't request this? You can ignore this email; your password has not changed. If you're concerned about your account, contact your DevFlow administrator.</p>
+          {{ end }}
+        </td></tr>
+        <tr><td style="padding:21px 24px;background-color:#f8faff;border-top:1px solid #e5eaf2;border-radius:0 0 16px 16px">
+          <p style="margin:0;color:#52627a;font-size:12px;line-height:19px">DevFlow &nbsp;&middot;&nbsp; Keep work moving, together.</p>
+          <p style="margin:5px 0 0;color:#94a3b8;font-size:11px;line-height:17px">This account email was sent to {{ .Email }}. DevFlow will never ask you to share your password by email.</p>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>

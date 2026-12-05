@@ -11,6 +11,7 @@ import { taskAssigneesOf } from '@/lib/project-assignments'
 import { AssigneeAvatars } from '@/components/assignee-avatars'
 import { TaskAssigneesManager } from '@/components/task-assignees-manager'
 import { beginTaskMove } from '@/lib/task-board-move'
+import { taskDisplayId } from '@/lib/task-id'
 
 const states = ['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED', 'APPROVED', 'CANCELLED'] as const
 const developerEditableStates = new Set<string>(['BACKLOG', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED_FOR_REVIEW', 'REVISION_REQUIRED'])
@@ -128,6 +129,7 @@ export function TaskBoard({
                     className={`card p-4 ${!demo && rowEditable ? 'cursor-grab active:cursor-grabbing' : ''} ${isBusy ? 'opacity-60' : ''}`}
                   >
                     <Link href={`${hrefBase}/${row.id}`} className="block hover:text-indigo-600">
+                      <span className="text-xs font-semibold text-indigo-600" title={String(row.id)}>{taskDisplayId(String(row.id))}</span>
                       <p className="text-sm font-semibold">{String(row.title || '')}</p>
                     </Link>
                     <p className="muted mt-1 text-xs">{projectName}</p>

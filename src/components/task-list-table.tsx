@@ -3,6 +3,7 @@ import { formatDisplayDate } from '@/lib/dates'
 import { titleCase } from '@/config/pages'
 import { TASK_PAGE_SIZE, TASK_SORT_FIELDS, taskListHref, type TaskListState } from '@/lib/task-list-query'
 import type { Page, Entity } from '@/types/models'
+import { taskDisplayId } from '@/lib/task-id'
 
 const columns = ['id', 'title', 'project_name', 'assignee_name', 'priority', 'status', 'deadline'] as const
 
@@ -45,7 +46,7 @@ export function TaskListTable({ data, state, base, statuses, title }: {
               const display = column === 'status' || column === 'priority'
                 ? titleCase(String(value || ''))
                 : formatDisplayDate(value) || String(value || '—')
-              return <td key={column}>{column === 'status' || column === 'priority' ? <span className="badge">{display}</span> : display}</td>
+              return <td key={column}>{column === 'id' ? <span title={String(row.id)}>{taskDisplayId(String(row.id))}</span> : column === 'status' || column === 'priority' ? <span className="badge">{display}</span> : display}</td>
             })}
             <td><Link className="font-semibold text-indigo-600 hover:underline" href={`${base}/${row.id}`}>View</Link></td>
           </tr>)}</tbody>

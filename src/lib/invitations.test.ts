@@ -373,6 +373,9 @@ describe('Developer Invitation API Routes (mocked)', () => {
       'dev@example.com',
       expect.objectContaining({ redirectTo: expect.stringContaining('/accept-invitation?invitation_id=') }),
     )
+    expect(updateUserById).toHaveBeenCalledWith(DEV_ID, expect.objectContaining({
+      user_metadata: { full_name: 'Jane', invited: true, activation_email: true },
+    }))
     expect(invInsert).toHaveBeenCalledTimes(1)
     expect(logInsert).toHaveBeenCalledWith(expect.objectContaining({ action: 'Invitation resent' }))
   })
@@ -433,7 +436,7 @@ describe('Developer Invitation API Routes (mocked)', () => {
     expect(postRes.status).toBe(200)
     expect(updateUserById).toHaveBeenCalledWith(
       DEV_ID,
-      expect.objectContaining({ password: 'NewPassword123!', email_confirm: true, ban_duration: 'none' }),
+      expect.objectContaining({ password: 'NewPassword123!', email_confirm: true, ban_duration: 'none', user_metadata: { activation_email: false } }),
     )
     expect(profileUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'ACTIVE' }))
     expect(notifInsert).toHaveBeenCalledTimes(1)
