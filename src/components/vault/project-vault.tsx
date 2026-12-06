@@ -135,7 +135,7 @@ export function ProjectVault({
   return (
     <div className="space-y-6">
       {!encryptionConfigured && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-border bg-warning p-4 text-sm text-warning-foreground">
           <ShieldAlert className="mt-0.5 shrink-0" size={18} />
           <div>
             <p className="font-semibold">Vault encryption key not configured</p>
@@ -151,54 +151,54 @@ export function ProjectVault({
         <button
           type="button"
           onClick={() => setSection('credentials')}
-          className={`card p-5 text-left transition hover:border-indigo-300 ${section === 'credentials' ? 'ring-2 ring-indigo-500/20 border-indigo-400' : ''}`}
+          className={`card p-5 text-left transition hover:border-primary/40 ${section === 'credentials' ? 'ring-2 ring-primary/20 border-primary' : ''}`}
         >
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">Total Credentials</span>
             <KeyRound size={16} />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{credentials.length}</p>
+          <p className="mt-2 text-2xl font-bold text-foreground">{credentials.length}</p>
         </button>
 
         <button
           type="button"
           onClick={() => setSection('env-vars')}
-          className={`card p-5 text-left transition hover:border-indigo-300 ${section === 'env-vars' ? 'ring-2 ring-indigo-500/20 border-indigo-400' : ''}`}
+          className={`card p-5 text-left transition hover:border-primary/40 ${section === 'env-vars' ? 'ring-2 ring-primary/20 border-primary' : ''}`}
         >
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">Environment Variables</span>
             <TerminalSquare size={16} />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{variables.length}</p>
+          <p className="mt-2 text-2xl font-bold text-foreground">{variables.length}</p>
         </button>
 
         <button
           type="button"
           onClick={() => setSection('documents')}
-          className={`card p-5 text-left transition hover:border-indigo-300 ${section === 'documents' ? 'ring-2 ring-indigo-500/20 border-indigo-400' : ''}`}
+          className={`card p-5 text-left transition hover:border-primary/40 ${section === 'documents' ? 'ring-2 ring-primary/20 border-primary' : ''}`}
         >
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">Documents &amp; Files</span>
             <FileText size={16} />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{documents.length}</p>
+          <p className="mt-2 text-2xl font-bold text-foreground">{documents.length}</p>
         </button>
 
         <button
           type="button"
           onClick={() => setSection('links')}
-          className={`card p-5 text-left transition hover:border-indigo-300 ${section === 'links' ? 'ring-2 ring-indigo-500/20 border-indigo-400' : ''}`}
+          className={`card p-5 text-left transition hover:border-primary/40 ${section === 'links' ? 'ring-2 ring-primary/20 border-primary' : ''}`}
         >
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">Important Links</span>
             <Link2 size={16} />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{links.length}</p>
+          <p className="mt-2 text-2xl font-bold text-foreground">{links.length}</p>
         </button>
       </div>
 
       {/* Sub-navigation */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         {(
           [
             ['overview', 'Vault Overview'],
@@ -215,8 +215,8 @@ export function ProjectVault({
             onClick={() => setSection(key)}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               section === key
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-secondary-foreground hover:bg-accent'
             }`}
           >
             {label}
@@ -225,13 +225,13 @@ export function ProjectVault({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {error}
         </p>
       )}
 
       {loading ? (
-        <div className="card flex items-center justify-center gap-2 p-12 text-sm text-slate-600">
+        <div className="card flex items-center justify-center gap-2 p-12 text-sm text-muted-foreground">
           <LoaderCircle className="animate-spin" size={18} />
           Loading Project Vault for {projectName}...
         </div>
@@ -252,15 +252,15 @@ export function ProjectVault({
                 No resources added to this project vault yet. Choose a category above to add credentials, environment variables, files, or links.
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {recentlyUpdated.map(item => (
                   <li key={`${item.type}-${item.id}`} className="flex items-center justify-between gap-3 py-2.5">
                     <button
                       type="button"
                       onClick={() => setSection(item.type)}
-                      className="text-left hover:text-indigo-600"
+                      className="text-left hover:text-primary"
                     >
-                      <p className="font-semibold text-slate-900">{item.name}</p>
+                      <p className="font-semibold text-foreground">{item.name}</p>
                       <p className="muted text-xs">
                         {item.typeLabel} · {item.category}
                       </p>
@@ -283,7 +283,7 @@ export function ProjectVault({
               <button
                 type="button"
                 onClick={() => setSection('activity')}
-                className="text-xs font-semibold text-indigo-600 hover:underline"
+                className="text-xs font-semibold text-primary hover:underline"
               >
                 View all
               </button>
@@ -293,8 +293,8 @@ export function ProjectVault({
             ) : (
               <ul className="space-y-3 text-xs">
                 {activity.slice(0, 8).map(ev => (
-                  <li key={ev.id} className="border-b border-slate-100 pb-2.5 last:border-b-0">
-                    <p className="font-semibold text-slate-800">{ev.action}</p>
+                  <li key={ev.id} className="border-b border-border pb-2.5 last:border-b-0">
+                    <p className="font-semibold text-foreground">{ev.action}</p>
                     <p className="muted mt-0.5">
                       {ev.actor_name || 'User'} · {formatDisplayDate(ev.created_at) || new Date(ev.created_at).toLocaleString()}
                     </p>
@@ -338,7 +338,7 @@ export function ProjectVault({
         />
       ) : (
         <div className="card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
             <h2 className="font-bold">Resource Activity History</h2>
             <select
               className="input max-w-[200px] py-1.5 text-xs"
@@ -358,7 +358,7 @@ export function ProjectVault({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-slate-500">
+                  <tr className="border-b border-border text-muted-foreground">
                     <th className="px-4 py-3 font-semibold">Action</th>
                     <th className="px-4 py-3 font-semibold">Resource</th>
                     <th className="px-4 py-3 font-semibold">Actor</th>
@@ -366,22 +366,22 @@ export function ProjectVault({
                     <th className="px-4 py-3 font-semibold">Timestamp</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border">
                   {filteredActivity.map(ev => (
-                    <tr key={ev.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-900">{ev.action}</td>
+                    <tr key={ev.id} className="hover:bg-muted/70">
+                      <td className="px-4 py-3 font-semibold text-foreground">{ev.action}</td>
                       <td className="px-4 py-3">
                         <span className="badge">{ev.resource_type}</span>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{ev.actor_name || 'User'}</td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-secondary-foreground">{ev.actor_name || 'User'}</td>
+                      <td className="px-4 py-3 text-muted-foreground">
                         {ev.metadata
                           ? Object.entries(ev.metadata)
                               .map(([k, v]) => `${k}: ${String(v)}`)
                               .join(' · ')
                           : '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
+                      <td className="px-4 py-3 text-muted-foreground">
                         {formatDisplayDate(ev.created_at) || new Date(ev.created_at).toLocaleString()}
                       </td>
                     </tr>

@@ -45,7 +45,7 @@ export function Modal({ open, title, description, onClose, children, footer, bus
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-slate-900/40"
+        className="absolute inset-0 bg-black/50"
         aria-hidden="true"
         onClick={() => {
           if (!busy) onClose()
@@ -59,7 +59,7 @@ export function Modal({ open, title, description, onClose, children, footer, bus
         tabIndex={-1}
         className="card relative flex max-h-[88vh] w-full max-w-xl flex-col outline-none"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
+        <header className="flex items-start justify-between gap-3 border-b border-border p-5">
           <div>
             <h2 className="text-base font-bold">{title}</h2>
             {description && <p className="muted mt-1 text-xs">{description}</p>}
@@ -69,13 +69,13 @@ export function Modal({ open, title, description, onClose, children, footer, bus
             aria-label="Close dialog"
             disabled={busy}
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
-        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 p-4">{footer}</footer>}
+        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border p-4">{footer}</footer>}
       </div>
     </div>
   )

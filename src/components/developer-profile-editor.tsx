@@ -127,7 +127,7 @@ export function DeveloperProfileEditor({
         </div>
       </div>
       {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="mt-4 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}

@@ -82,7 +82,7 @@ export function DeveloperInvite() {
   if (sent) {
     return (
       <div className="card max-w-xl space-y-5 p-6">
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+        <div role="status" className="rounded-xl border border-border bg-success p-4 text-success-foreground">
           <div className="flex items-center gap-2 font-semibold">
             <CheckCircle2 size={18} />
             Developer invitation sent
@@ -91,14 +91,14 @@ export function DeveloperInvite() {
             An invitation email has been sent to <span className="font-semibold">{sent.email}</span>.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="badge !bg-amber-50 !text-amber-800">Status: Pending</span>
+            <span className="badge !bg-warning !text-warning-foreground">Status: Pending</span>
             {sent.expires_at && (
-              <span className="text-emerald-800">
+              <span className="text-success-foreground">
                 Expires {formatDisplayDate(sent.expires_at) || new Date(sent.expires_at).toLocaleString()}
               </span>
             )}
           </div>
-          <p className="mt-2 text-xs text-emerald-800">
+          <p className="mt-2 text-xs text-success-foreground">
             The developer account will remain Pending until they open the email link and set their password.
           </p>
         </div>
@@ -176,7 +176,7 @@ export function DeveloperInvite() {
         The developer will receive a time-limited email link to set their password. Their account stays Pending until activation completes.
       </p>
       {error && (
-        <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}

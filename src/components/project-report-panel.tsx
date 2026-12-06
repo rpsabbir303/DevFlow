@@ -49,7 +49,7 @@ export function ProjectReportPanel({
 
   if (demo) {
     return (
-      <div className="card max-w-4xl p-6 text-sm text-slate-600">
+      <div className="card max-w-4xl p-6 text-sm text-muted-foreground">
         Project reports are generated live from project data and are unavailable in demo mode.
       </div>
     )
@@ -99,13 +99,13 @@ export function ProjectReportPanel({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {error}
         </p>
       )}
 
       {loading && !data ? (
-        <div className="card p-10 text-center text-sm text-slate-500">Generating project report...</div>
+        <div className="card p-10 text-center text-sm text-muted-foreground">Generating project report...</div>
       ) : data ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -135,7 +135,7 @@ export function ProjectReportPanel({
 
           <section className="card p-6">
             <h2 className="mb-3 flex items-center gap-2 font-bold">
-              <FileBarChart size={16} className="text-indigo-600" />
+              <FileBarChart size={16} className="text-primary" />
               <span>Team contributions ({data.period})</span>
             </h2>
             {data.developer_breakdown.length === 0 ? (
@@ -144,14 +144,14 @@ export function ProjectReportPanel({
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-100 text-xs text-slate-500">
+                    <tr className="border-b border-border text-xs text-muted-foreground">
                       <th className="py-2 pr-4 font-semibold">Developer</th>
                       <th className="py-2 pr-4 font-semibold">Approved items</th>
                       <th className="py-2 pr-4 font-semibold">Total items</th>
                       <th className="py-2 font-semibold">Verified hours</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-border">
                     {data.developer_breakdown.map(row => (
                       <tr key={row.developer}>
                         <td className="py-2.5 pr-4 font-medium">{row.developer}</td>
@@ -173,7 +173,7 @@ export function ProjectReportPanel({
             ) : (
               <div className="space-y-3">
                 {data.work_items.map(item => (
-                  <article key={`${item.source}:${item.id}`} className="rounded-xl border border-slate-100 p-4">
+                  <article key={`${item.source}:${item.id}`} className="rounded-xl border border-border p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold text-sm">{item.title}</p>
@@ -183,7 +183,7 @@ export function ProjectReportPanel({
                       </div>
                       <span className="badge">{titleCase(item.status)}</span>
                     </div>
-                    {item.description && <p className="mt-2 whitespace-pre-line text-xs text-slate-600">{item.description}</p>}
+                    {item.description && <p className="mt-2 whitespace-pre-line text-xs text-muted-foreground">{item.description}</p>}
                   </article>
                 ))}
               </div>

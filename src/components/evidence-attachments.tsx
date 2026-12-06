@@ -1,8 +1,9 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, FileText, Paperclip, Trash2, Upload } from 'lucide-react'
+import { Download, FileText, Paperclip, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { DeleteRecordAction } from '@/components/delete-record-action'
 import { isDemoMode } from '@/lib/config'
 
 export type AttachmentItem = {
@@ -26,11 +27,13 @@ export function EvidenceAttachments({
   parentId,
   initial,
   canManage,
+  canDelete = canManage,
 }: {
   parentKind: 'submissions' | 'completed_work'
   parentId: string
   initial: AttachmentItem[]
   canManage: boolean
+  canDelete?: boolean
 }) {
   const router = useRouter()
   const demo = isDemoMode()
@@ -73,31 +76,11 @@ export function EvidenceAttachments({
     }
   }
 
-  async function remove(id: string) {
-    if (!window.confirm('Delete this attachment?')) return
-    setBusy(true)
-    setError('')
-    try {
-      const res = await fetch(`/api/attachments/${id}`, { method: 'DELETE' })
-      const payload = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(payload.error || 'Could not delete attachment')
-      setItems(prev => prev.filter(item => item.id !== id))
-      toast.success('Attachment removed')
-      router.refresh()
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Delete failed'
-      setError(msg)
-      toast.error(msg)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <section className="card mt-6 max-w-4xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Paperclip size={18} className="text-indigo-600" />
+          <Paperclip size={18} className="text-primary" />
           <h2 className="font-bold">Submitted evidence ({items.length})</h2>
         </div>
         {canManage && !demo && (
@@ -120,7 +103,7 @@ export function EvidenceAttachments({
       </div>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="mt-4 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}
@@ -130,17 +113,17 @@ export function EvidenceAttachments({
       ) : (
         <ul className="mt-4 space-y-3">
           {items.map(item => (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
               <div className="flex items-center gap-3 min-w-0">
                 {item.signedUrl && item.content_type.startsWith('image/') ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={item.signedUrl}
                     alt={item.file_name}
-                    className="h-12 w-12 shrink-0 rounded-lg object-cover border border-slate-200"
+                    className="h-12 w-12 shrink-0 rounded-lg object-cover border border-border"
                   />
                 ) : (
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                     <FileText size={20} />
                   </span>
                 )}
@@ -163,16 +146,8 @@ export function EvidenceAttachments({
                     <span>Download</span>
                   </a>
                 )}
-                {canManage && !demo && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => remove(item.id)}
-                    className="btn btn-danger disabled:opacity-50"
-                    aria-label={`Delete ${item.file_name}`}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                {canDelete && !demo && (
+                  <DeleteRecordAction kind="attachments" ids={[item.id]} names={[item.file_name]} url={`/api/attachments/${item.id}`} disabled={busy} onDeleted={ids => setItems(prev => prev.filter(file => !ids.includes(file.id)))} compact />
                 )}
               </div>
             </li>

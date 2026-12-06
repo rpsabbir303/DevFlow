@@ -75,7 +75,7 @@ export function DeveloperInvitationActions({ id, email, fullName, status, compac
           type="button"
           disabled={demo || busyAction !== null}
           onClick={cancelInvitation}
-          className={`btn btn-secondary !border-rose-200 !text-rose-700 hover:!bg-rose-50 disabled:opacity-50 ${compact ? 'px-2.5 py-1.5 text-xs' : ''}`}
+          className={`btn btn-secondary !border-border !text-destructive-foreground hover:!bg-destructive disabled:opacity-50 ${compact ? 'px-2.5 py-1.5 text-xs' : ''}`}
         >
           {busyAction === 'cancel' ? <LoaderCircle className="animate-spin" size={14} /> : <XCircle size={14} />}
           {busyAction === 'cancel' ? 'Cancelling...' : 'Cancel invitation'}

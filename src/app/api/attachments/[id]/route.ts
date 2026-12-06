@@ -60,6 +60,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ error: 'Attachment not found or cannot be deleted after review' }, { status: 404 })
   }
 
-  await db.storage.from(WORK_ATTACHMENTS_BUCKET).remove([deleted.storage_path])
+  const { error: storageError } = await db.storage.from(WORK_ATTACHMENTS_BUCKET).remove([deleted.storage_path])
+  if (storageError) {
+    console.error('Attachment storage cleanup failed', { attachmentId: deleted.id, code: storageError.statusCode })
+    return NextResponse.json({ ok: true, warning: 'Attachment removed, but stored file cleanup needs attention.' })
+  }
   return NextResponse.json({ ok: true })
 }

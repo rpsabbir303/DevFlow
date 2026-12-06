@@ -16,6 +16,7 @@ import type { Entity } from '@/types/models'
 import { titleCase } from '@/config/pages'
 import { formatDisplayDate } from '@/lib/dates'
 import { taskDisplayId } from '@/lib/task-id'
+import { DeleteRecordAction, type DeletableKind } from '@/components/delete-record-action'
 
 type Props = { rows: Entity[]; columns: string[]; hrefBase?: string; statuses?: string[]; title?: string }
 
@@ -37,6 +38,8 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
   const deferredSearch = useDeferredValue(search)
   const [status, setStatus] = useState('')
   const [sorting, setSorting] = useState<SortingState>([])
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set())
+  const deleteKind: DeletableKind | null = hrefBase === '/admin/clients' ? 'clients' : hrefBase === '/admin/projects' ? 'projects' : null
 
   const searchIndex = useMemo(() => {
     const map = new WeakMap<Entity, string>()
@@ -75,15 +78,15 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
                   <span
                     className={`badge ${
                       value === 'URGENT' || value === 'REJECTED' || value === 'INACTIVE'
-                        ? '!bg-rose-50 !text-rose-700'
+                        ? '!bg-destructive !text-destructive-foreground'
                         : value === 'APPROVED' || value === 'ACTIVE' || value === 'COMPLETED'
-                          ? '!bg-emerald-50 !text-emerald-700'
+                          ? '!bg-success !text-success-foreground'
                           : value === 'REVISION_REQUIRED' || value === 'ON_HOLD' || value === 'PENDING'
-                            ? '!bg-amber-50 !text-amber-800'
+                            ? '!bg-warning !text-warning-foreground'
                             : value === 'EXPIRED'
-                              ? '!bg-orange-50 !text-orange-800'
+                              ? '!bg-warning !text-warning-foreground'
                               : value === 'CANCELLED'
-                                ? '!bg-slate-100 !text-slate-600'
+                                ? '!bg-muted !text-muted-foreground'
                                 : ''
                     }`}
                   >
@@ -107,18 +110,25 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
               enableSorting: false,
               header: () => <span className="sr-only">Open</span>,
               cell: ({ row }: { row: { original: Entity } }) => (
-                <Link className="font-semibold text-indigo-600 hover:underline" href={`${hrefBase}/${row.original.id}`}>
+                <Link className="font-semibold text-primary hover:underline" href={`${hrefBase}/${row.original.id}`}>
                   View
                 </Link>
               ),
             } as ColumnDef<Entity>,
           ]
         : []),
+      ...(deleteKind ? [{
+        id: 'delete', enableSorting: false,
+        header: () => <span className="sr-only">Delete</span>,
+        cell: ({ row }: { row: { original: Entity } }) => (
+          <DeleteRecordAction kind={deleteKind} ids={[row.original.id]} names={[String(row.original.name || row.original.title || row.original.id)]} compact onDeleted={ids => setDeletedIds(current => new Set([...current, ...ids]))} />
+        ),
+      } as ColumnDef<Entity>] : []),
     ],
-    [columns, hrefBase]
+    [columns, hrefBase, deleteKind]
   )
 
-  const filtered = useMemo(() => (status ? rows.filter(row => row.status === status) : rows), [rows, status])
+  const filtered = useMemo(() => rows.filter(row => !deletedIds.has(row.id) && (!status || row.status === status)), [rows, status, deletedIds])
 
   // TanStack Table manages its own memoization; React Compiler skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -141,7 +151,7 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
 
   return (
     <div className="card">
-      <div className="flex flex-wrap gap-3 border-b border-slate-100 p-4">
+      <div className="flex flex-wrap gap-3 border-b border-border p-4">
         <input
           aria-label={`Search ${title || 'records'}`}
           className="input max-w-xs"
@@ -220,12 +230,12 @@ export function DataTable({ rows, columns, hrefBase, statuses = [], title }: Pro
           </tbody>
         </table>
         {count === 0 && (
-          <div className="p-12 text-center text-sm text-slate-500">
+          <div className="p-12 text-center text-sm text-muted-foreground">
             {rows.length === 0 ? 'No records yet.' : 'No matching records found. Try another search or filter.'}
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-500">
+      <div className="flex items-center justify-between border-t border-border p-4 text-sm text-muted-foreground">
         <span>
           {count === 0 ? 0 : page * 10 + 1}–{Math.min((page + 1) * 10, count)} of {count}
         </span>

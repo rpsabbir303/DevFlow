@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { isDemoMode } from '@/lib/config'
 import { formatDisplayDate } from '@/lib/dates'
 import { titleCase } from '@/config/pages'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 export function ProfileSettingsForm({
   role,
@@ -124,14 +125,22 @@ export function ProfileSettingsForm({
 
   return (
     <div className="space-y-6 max-w-2xl">
+      <section className="card space-y-3 p-6">
+        <div>
+          <h2 className="font-bold">Appearance</h2>
+          <p className="muted mt-1 text-sm">Choose light, dark, or follow your system preference. Your choice is saved on this device.</p>
+        </div>
+        <ThemeToggle />
+      </section>
+
       <form onSubmit={saveProfile} className="card space-y-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
           <div className="flex items-center gap-4">
             {avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl} alt={fullName || 'Profile'} className="h-16 w-16 rounded-full object-cover border border-slate-200" />
+              <img src={avatarUrl} alt={fullName || 'Profile'} className="h-16 w-16 rounded-full object-cover border border-border" />
             ) : (
-              <div className="grid h-16 w-16 place-items-center rounded-full bg-indigo-100 text-xl font-bold text-indigo-700">
+              <div className="grid h-16 w-16 place-items-center rounded-full bg-secondary text-xl font-bold text-primary">
                 {(fullName || profile.email || role).charAt(0).toUpperCase()}
               </div>
             )}
@@ -216,7 +225,7 @@ export function ProfileSettingsForm({
         </div>
 
         {profileError && (
-          <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
             {profileError}
           </p>
         )}
@@ -259,7 +268,7 @@ export function ProfileSettingsForm({
           </div>
         </div>
         {passwordError && (
-          <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
             {passwordError}
           </p>
         )}

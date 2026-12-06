@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { Download, Eye, FileText, Pencil, Trash2, Upload } from 'lucide-react'
+import { Download, Eye, FileText, Pencil, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { DeleteRecordAction } from '@/components/delete-record-action'
 import {
   DOCUMENT_CATEGORIES,
   formatFileSize,
@@ -132,19 +133,6 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
     }
   }
 
-  async function deleteDoc(doc: VaultDocumentItem) {
-    if (!window.confirm(`Delete "${doc.name}"? The stored file will be permanently removed.`)) return
-    try {
-      const res = await fetch(`/api/projects/${projectId}/vault/documents/${doc.id}`, { method: 'DELETE' })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || 'Delete failed')
-      toast.success('Document deleted')
-      onChanged()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed')
-    }
-  }
-
   const filtered = documents.filter(doc => {
     if (categoryFilter && doc.category !== categoryFilter) return false
     const q = search.trim().toLowerCase()
@@ -192,7 +180,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
         <form onSubmit={uploadDocument} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">Upload project document</h3>
-            <button type="button" onClick={resetForm} className="text-xs font-semibold text-slate-500">
+            <button type="button" onClick={resetForm} className="text-xs font-semibold text-muted-foreground">
               Cancel
             </button>
           </div>
@@ -249,7 +237,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
         <form onSubmit={saveEdit} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">Edit document metadata</h3>
-            <button type="button" onClick={resetForm} className="text-xs font-semibold text-slate-500">
+            <button type="button" onClick={resetForm} className="text-xs font-semibold text-muted-foreground">
               Cancel
             </button>
           </div>
@@ -290,8 +278,8 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
 
       {filtered.length === 0 ? (
         <div className="card p-10 text-center">
-          <FileText className="mx-auto mb-2 text-slate-400" size={24} />
-          <p className="text-sm font-medium text-slate-700">No documents uploaded yet</p>
+          <FileText className="mx-auto mb-2 text-muted-foreground" size={24} />
+          <p className="text-sm font-medium text-secondary-foreground">No documents uploaded yet</p>
           <p className="muted mt-1 text-xs">Upload private specifications, API docs, diagrams, agreements, or app assets.</p>
         </div>
       ) : (
@@ -299,7 +287,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-slate-500">
+                <tr className="border-b border-border text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">Document</th>
                   <th className="px-4 py-3 font-semibold">Category</th>
                   <th className="px-4 py-3 font-semibold">Size</th>
@@ -307,13 +295,13 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                   <th className="px-4 py-3 font-semibold">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {filtered.map(doc => {
                   const canDelete = Boolean(userRole && userId)
                   return (
-                    <tr key={doc.id} className="hover:bg-slate-50/70">
+                    <tr key={doc.id} className="hover:bg-muted/70">
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{doc.name}</p>
+                        <p className="font-semibold text-foreground">{doc.name}</p>
                         <p className="muted text-[11px]">
                           {doc.file_name}
                           {doc.description ? ` · ${doc.description}` : ''}
@@ -321,7 +309,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                         {doc.tags.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {doc.tags.map(t => (
-                              <span key={t} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
+                              <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
                                 #{t}
                               </span>
                             ))}
@@ -331,8 +319,8 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                       <td className="px-4 py-3">
                         <span className="badge">{doc.category}</span>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{formatFileSize(doc.size_bytes)}</td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-muted-foreground">{formatFileSize(doc.size_bytes)}</td>
+                      <td className="px-4 py-3 text-muted-foreground">
                         {formatDisplayDate(doc.created_at) || new Date(doc.created_at).toLocaleDateString()}
                         {doc.uploaded_by_name ? <p className="muted text-[11px]">{doc.uploaded_by_name}</p> : null}
                       </td>
@@ -343,7 +331,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                               type="button"
                               title="Preview"
                               onClick={() => openSigned(doc, 'preview')}
-                              className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                              className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                             >
                               <Eye size={14} />
                             </button>
@@ -352,7 +340,7 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                             type="button"
                             title="Download"
                             onClick={() => openSigned(doc, 'download')}
-                            className="rounded p-1.5 text-indigo-600 hover:bg-indigo-50"
+                            className="rounded p-1.5 text-primary hover:bg-secondary"
                           >
                             <Download size={14} />
                           </button>
@@ -360,19 +348,12 @@ export function DocumentsPanel({ projectId, userRole, userId, documents, onChang
                             type="button"
                             title="Rename / Move"
                             onClick={() => startEdit(doc)}
-                            className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                            className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                           >
                             <Pencil size={14} />
                           </button>
                           {canDelete && (
-                            <button
-                              type="button"
-                              title="Delete"
-                              onClick={() => deleteDoc(doc)}
-                              className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            <DeleteRecordAction kind="vault" ids={[doc.id]} names={[doc.name]} url={`/api/projects/${projectId}/vault/documents/${doc.id}`} compact onDeleted={onChanged} />
                           )}
                         </div>
                       </td>

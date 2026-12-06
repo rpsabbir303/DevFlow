@@ -48,7 +48,7 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
 
   return (
     <div className="card">
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
         <input
           aria-label="Search Developers"
           className="input max-w-xs"
@@ -75,14 +75,14 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="p-10 text-center text-sm text-slate-500">
+        <div className="p-10 text-center text-sm text-muted-foreground">
           {rows.length === 0 ? 'No developers invited yet.' : 'No developers match your current filter.'}
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+              <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">Developer</th>
                 <th className="px-4 py-3 font-semibold">Job title</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
@@ -93,28 +93,28 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
                 <th className="px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-border">
               {filtered.map(dev => (
-                <tr key={dev.id} className="hover:bg-slate-50/70">
+                <tr key={dev.id} className="hover:bg-muted/70">
                   <td className="px-4 py-3">
                     <Link
                       href={`/admin/developers/${dev.id}`}
-                      className="font-semibold text-slate-900 hover:text-indigo-600"
+                      className="font-semibold text-foreground hover:text-primary"
                     >
                       {dev.full_name || 'Unnamed Developer'}
                     </Link>
                     <p className="muted text-xs">{dev.email}</p>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{dev.job_title || '—'}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{dev.job_title || '—'}</td>
                   <td className="px-4 py-3">
                     <span className={`badge ${developerStatusBadgeClass(dev.status)}`}>
                       {developerStatusLabel(dev.status)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{formatDateCell(dev.invited_at)}</td>
-                  <td className="px-4 py-3 text-slate-600">{formatDateCell(dev.expires_at)}</td>
-                  <td className="px-4 py-3 text-slate-600">{formatDateCell(dev.accepted_at)}</td>
-                  <td className="px-4 py-3 text-slate-600">{formatDateCell(dev.last_sign_in_at)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{formatDateCell(dev.invited_at)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{formatDateCell(dev.expires_at)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{formatDateCell(dev.accepted_at)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{formatDateCell(dev.last_sign_in_at)}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <DeveloperInvitationActions
@@ -126,7 +126,7 @@ export function DevelopersTable({ rows }: { rows: DeveloperListItem[] }) {
                       />
                       <Link
                         href={`/admin/developers/${dev.id}`}
-                        className="font-semibold text-indigo-600 hover:underline text-xs"
+                        className="font-semibold text-primary hover:underline text-xs"
                       >
                         View
                       </Link>

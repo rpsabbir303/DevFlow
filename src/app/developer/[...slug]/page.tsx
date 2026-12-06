@@ -19,6 +19,7 @@ import { Overview } from '@/components/overview'
 import { TaskPageNav } from '@/components/task-page-nav'
 import {
   LazyDataTable,
+  LazyDeleteRecordAction,
   LazyEvidenceAttachments,
   LazyNotificationList,
   LazyProfileSettingsForm,
@@ -40,7 +41,7 @@ function renderValue(key: string, value: unknown) {
   const safeUrl = ['github_url', 'figma_url', 'live_url', 'link_url'].includes(key) ? safeExternalUrl(value) : null
   if (safeUrl) {
     return (
-      <a className="text-indigo-600 underline break-all" href={safeUrl} target="_blank" rel="noreferrer">
+      <a className="text-primary underline break-all" href={safeUrl} target="_blank" rel="noreferrer">
         {safeUrl}
       </a>
     )
@@ -73,7 +74,7 @@ export default async function DeveloperPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {data.error && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {data.error}
           </p>
         )}
@@ -93,7 +94,7 @@ export default async function DeveloperPage({
           action={{ href: '/developer/my-tasks/new', label: 'New task' }}
         />
         {data.error && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {data.error}
           </p>
         )}
@@ -244,7 +245,7 @@ export default async function DeveloperPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {profileError && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {profileError}
           </p>
         )}
@@ -280,7 +281,7 @@ export default async function DeveloperPage({
         </div>
         <h2 className="mb-3 font-bold">My time history</h2>
         {timeData.error && (
-          <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-4 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {timeData.error}
           </p>
         )}
@@ -304,7 +305,7 @@ export default async function DeveloperPage({
         return (
           <>
             <PageHeading title="Project details" description={`Unable to load project ${id}`} />
-            <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
               {recordError}
             </p>
           </>
@@ -473,15 +474,15 @@ export default async function DeveloperPage({
               </Link>
             </div>
           )}
-          <nav aria-label="Project sections" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <nav aria-label="Project sections" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-3">
             {tabs.map(([tabKey, label]) => (
               <Link
                 key={tabKey}
                 href={`/developer/projects/${id}?tab=${tabKey}`}
                 className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
                   activeTab === tabKey
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-secondary-foreground hover:bg-accent'
                 }`}
               >
                 {label}
@@ -527,9 +528,9 @@ export default async function DeveloperPage({
               ) : (
                 <ul className="space-y-2 text-sm">
                   {projectTasks.rows.map(task => (
-                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
                       <div className="min-w-0">
-                        <Link href={`/developer/my-tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
+                        <Link href={`/developer/my-tasks/${task.id}`} className="font-semibold text-primary hover:underline">
                           {String(task.title)}
                         </Link>
                         <p className="muted text-xs">
@@ -540,7 +541,7 @@ export default async function DeveloperPage({
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="badge">{titleCase(String(task.status || ''))}</span>
-                        <Link className="text-xs font-semibold text-slate-600 hover:text-indigo-600" href={`/developer/my-tasks/${task.id}/edit`}>
+                        <Link className="text-xs font-semibold text-muted-foreground hover:text-primary" href={`/developer/my-tasks/${task.id}/edit`}>
                           Edit
                         </Link>
                       </div>
@@ -557,16 +558,16 @@ export default async function DeveloperPage({
                 <span className="muted text-xs">Team membership is managed by Admins</span>
               </div>
               {memberList.length > 0 ? (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-border">
                   {memberList.map(member => (
                     <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div>
-                        <p className="font-semibold text-sm text-slate-900">{member.name}</p>
+                        <p className="font-semibold text-sm text-foreground">{member.name}</p>
                         {member.jobTitle && <p className="muted text-xs">{member.jobTitle}</p>}
                         {member.skills && member.skills.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {member.skills.map(skill => (
-                              <span key={skill} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                              <span key={skill} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                                 {skill}
                               </span>
                             ))}
@@ -605,14 +606,14 @@ export default async function DeveloperPage({
                 {!projectSubsRes.data || projectSubsRes.data.length === 0 ? (
                   <p className="muted text-sm">No task submissions for this project yet.</p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 text-sm">
+                  <ul className="divide-y divide-border text-sm">
                     {(projectSubsRes.data as Array<Record<string, unknown>>).map(sub => {
                       const dev = sub.profiles as { full_name?: string } | null
                       const task = sub.tasks as { title?: string } | null
                       return (
                         <li key={String(sub.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
                           <div>
-                            <Link href={`/developer/my-submissions/${String(sub.id)}`} className="font-semibold text-indigo-600 hover:underline">
+                            <Link href={`/developer/my-submissions/${String(sub.id)}`} className="font-semibold text-primary hover:underline">
                               {String(sub.title || '')}
                             </Link>
                             <p className="muted text-xs">
@@ -634,11 +635,11 @@ export default async function DeveloperPage({
                 {projectWork.rows.length === 0 ? (
                   <p className="muted text-sm">No completed work entries logged for this project yet.</p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 text-sm">
+                  <ul className="divide-y divide-border text-sm">
                     {projectWork.rows.map(work => (
                       <li key={work.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div>
-                          <Link href={`/developer/my-submissions/work_${work.id}`} className="font-semibold text-indigo-600 hover:underline">
+                          <Link href={`/developer/my-submissions/work_${work.id}`} className="font-semibold text-primary hover:underline">
                             {String(work.title || '')}
                           </Link>
                           <p className="muted text-xs">
@@ -660,14 +661,14 @@ export default async function DeveloperPage({
                 {!projectTimeRes.data || projectTimeRes.data.length === 0 ? (
                   <p className="muted text-sm">No time entries logged for this project yet.</p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 text-sm">
+                  <ul className="divide-y divide-border text-sm">
                     {(projectTimeRes.data as Array<Record<string, unknown>>).map(entry => {
                       const dev = entry.profiles as { full_name?: string } | null
                       const task = entry.tasks as { title?: string } | null
                       return (
                         <li key={String(entry.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
                           <div>
-                            <p className="font-semibold text-slate-900">{task?.title || 'Task'}</p>
+                            <p className="font-semibold text-foreground">{task?.title || 'Task'}</p>
                             <p className="muted text-xs">
                               {dev?.full_name || 'Developer'} · {String(entry.work_date || '')} · {String(entry.source || '')}
                               {entry.notes ? ` · ${String(entry.notes)}` : ''}
@@ -690,13 +691,13 @@ export default async function DeveloperPage({
                 {!vaultActivityRes.data || vaultActivityRes.data.length === 0 ? (
                   <p className="muted text-sm">No Project Vault activity recorded yet.</p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 text-sm">
+                  <ul className="divide-y divide-border text-sm">
                     {(vaultActivityRes.data as Array<Record<string, unknown>>).map(item => {
                       const actor = item.actor as { full_name?: string } | null
                       return (
                         <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
                           <div>
-                            <p className="font-semibold text-slate-900">{String(item.action)}</p>
+                            <p className="font-semibold text-foreground">{String(item.action)}</p>
                             <p className="muted text-xs">
                               {actor?.full_name || 'Project member'} · {String(item.resource_type)}
                             </p>
@@ -716,7 +717,7 @@ export default async function DeveloperPage({
                 {(!projectSubsRes.data || projectSubsRes.data.length === 0) && projectWork.rows.length === 0 ? (
                   <p className="muted text-sm">No work activity recorded yet.</p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 text-sm">
+                  <ul className="divide-y divide-border text-sm">
                     {[
                       ...((projectSubsRes.data || []) as Array<Record<string, unknown>>).map(sub => ({
                         id: `sub-${String(sub.id)}`,
@@ -740,7 +741,7 @@ export default async function DeveloperPage({
                       .map(entry => (
                         <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                           <div>
-                            <p className="font-semibold text-slate-900">{entry.title}</p>
+                            <p className="font-semibold text-foreground">{entry.title}</p>
                             <p className="muted text-xs">
                               {entry.actor} · {entry.kind} · {titleCase(entry.status)}
                             </p>
@@ -776,8 +777,8 @@ export default async function DeveloperPage({
                   </div>
                   <span className="badge">{progress}%</span>
                 </div>
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full bg-indigo-600" style={{ width: `${progress}%` }} />
+                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                 </div>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -824,7 +825,7 @@ export default async function DeveloperPage({
         return (
           <>
             <PageHeading title="Submission details" description={`Unable to load work ${actualId}`} />
-            <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
               {recordError}
             </p>
           </>
@@ -842,11 +843,14 @@ export default async function DeveloperPage({
       return (
         <>
           <PageHeading title={String(record.title || 'Submission')} description={`${titleCase(collection)} · ${actualId}`} />
+          {isOwnSubmission && record.status === 'PENDING_VERIFICATION' && (
+            <div className="mb-5"><LazyDeleteRecordAction kind={collection} ids={[actualId]} names={[String(record.title)]} returnTo="/developer/my-submissions" /></div>
+          )}
           {canResubmit && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-warning p-4">
               <div>
-                <p className="text-sm font-semibold text-amber-900">Action required: {titleCase(String(record.status))}</p>
-                <p className="text-xs text-amber-800">
+                <p className="text-sm font-semibold text-warning-foreground">Action required: {titleCase(String(record.status))}</p>
+                <p className="text-xs text-warning-foreground">
                   Resubmitting creates a new pending review entry while preserving this submission in your history.
                 </p>
               </div>
@@ -868,7 +872,7 @@ export default async function DeveloperPage({
             </dl>
           </div>
           {att.error && (
-            <p role="alert" className="mt-4 max-w-4xl rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p role="alert" className="mt-4 max-w-4xl rounded-lg bg-warning p-3 text-sm text-warning-foreground">
               Could not load attachments: {att.error}
             </p>
           )}
@@ -902,13 +906,14 @@ export default async function DeveloperPage({
       return (
         <>
           <PageHeading title={spec.title} description={`Unable to load task ${id}`} />
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {recordError}
           </p>
         </>
       )
     }
     if (!record) notFound()
+    const taskUser = await requireRole('DEVELOPER')
 
     return (
       <>
@@ -918,6 +923,9 @@ export default async function DeveloperPage({
           <Link href={`/developer/my-tasks/${id}/edit`} className="btn btn-secondary">
             Edit task
           </Link>
+          {record.created_by === taskUser.id && record.status === 'BACKLOG' && (
+            <LazyDeleteRecordAction kind="tasks" ids={[id]} names={[String(record.title)]} returnTo="/developer/my-tasks" />
+          )}
           <Link href={`/developer/submit-work?taskId=${id}`} className="btn btn-primary">
             Submit work for this task
           </Link>
@@ -976,9 +984,9 @@ export default async function DeveloperPage({
           ) : (
             <ul className="space-y-2 text-sm">
               {taskSubmissions.rows.map(sub => (
-                <li key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3">
+                <li key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
                   <div>
-                    <Link href={`/developer/my-submissions/${sub.id}`} className="font-semibold text-indigo-600 hover:underline">
+                    <Link href={`/developer/my-submissions/${sub.id}`} className="font-semibold text-primary hover:underline">
                       {String(sub.title)}
                     </Link>
                     <p className="muted text-xs">
@@ -1028,7 +1036,7 @@ export default async function DeveloperPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {err && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {err}
           </p>
         )}
@@ -1050,7 +1058,7 @@ export default async function DeveloperPage({
       <>
         <PageHeading title={spec.title} description={spec.description} action={{ href: '/developer/my-tasks/new', label: 'New task' }} />
         <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary text-xs" href="/developer/task-board">Open Task Board</Link></div>
-        {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
+        {data.error && <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">{data.error}</p>}
         <LazyTaskListTable data={data} state={state} base="/developer/my-tasks" statuses={[...(spec.statuses || []), 'CANCELLED']} title={spec.title} />
       </>
     )
@@ -1097,7 +1105,7 @@ export default async function DeveloperPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {err && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {err}
           </p>
         )}
@@ -1128,7 +1136,7 @@ export default async function DeveloperPage({
         </div>
       )}
       {data.error && (
-        <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {data.error}
         </p>
       )}

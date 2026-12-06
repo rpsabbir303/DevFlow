@@ -29,6 +29,37 @@ export async function PATCH(request: NextRequest) {
   return mutate(request, true)
 }
 
+const deleteSchema = z.object({
+  kind: z.enum(['clients', 'projects', 'tasks', 'submissions', 'completed_work', 'notifications']),
+  ids: z.array(z.uuid()).min(1).max(100),
+})
+
+export async function DELETE(request: NextRequest) {
+  const user = await currentUser()
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 })
+  let body: unknown
+  try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
+  const parsed = deleteSchema.safeParse(body)
+  if (!parsed.success || new Set(parsed.data?.ids || []).size !== parsed.data?.ids.length) {
+    return NextResponse.json({ error: 'Invalid record selection' }, { status: 400 })
+  }
+  const { kind, ids } = parsed.data
+  if (kind !== 'notifications' && ids.length !== 1) {
+    return NextResponse.json({ error: 'Delete one record at a time for this type' }, { status: 400 })
+  }
+  if ((kind === 'clients' || kind === 'projects') && user.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+  }
+  const db = await supabaseServer()
+  if (!db) return NextResponse.json({ error: 'Supabase unavailable' }, { status: 503 })
+  const { data, error } = await db.rpc('delete_devflow_records', { p_kind: kind, p_ids: ids })
+  if (error) {
+    const status = error.code === '23503' ? 409 : error.code === 'P0002' ? 404 : databaseErrorStatus(error)
+    return NextResponse.json({ error: formatDatabaseError(error) }, { status })
+  }
+  return NextResponse.json({ deleted: data })
+}
+
 async function mutate(request: NextRequest, update: boolean) {
   const user = await currentUser()
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 })

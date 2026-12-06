@@ -278,7 +278,7 @@ export async function Overview({
     <>
       <PageHeading title={pageTitle} description={pageDescription} />
       {queryErrors.length > 0 && (
-        <div role="alert" className="mb-5 space-y-1 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
+        <div role="alert" className="mb-5 space-y-1 rounded-lg bg-warning p-4 text-sm text-warning-foreground">
           {queryErrors.map(message => (
             <p key={message}>{message}</p>
           ))}
@@ -289,7 +289,7 @@ export async function Overview({
           <div className="card p-5" key={label}>
             <div className="flex items-center justify-between">
               <span className="muted text-sm">{label}</span>
-              <Icon size={19} className="text-indigo-500" />
+              <Icon size={19} className="text-primary" />
             </div>
             <div className="mt-3 text-3xl font-bold">{value}</div>
           </div>
@@ -300,7 +300,7 @@ export async function Overview({
         <section className="xl:col-span-2">
           <div className="mb-3 flex justify-between">
             <h2 className="font-bold">{isAdmin ? 'Recent tasks' : 'Project tasks'}</h2>
-            <Link className="text-sm text-indigo-600 hover:underline" href={isAdmin ? '/admin/tasks' : '/developer/my-tasks'}>
+            <Link className="text-sm text-primary hover:underline" href={isAdmin ? '/admin/tasks' : '/developer/my-tasks'}>
               View all
             </Link>
           </div>
@@ -315,17 +315,17 @@ export async function Overview({
             <div className="mb-3 flex justify-between">
               <h2 className="font-bold">{isAdmin ? 'Pending reviews' : 'My recent submissions'}</h2>
               <Link
-                className="text-sm text-indigo-600 hover:underline"
+                className="text-sm text-primary hover:underline"
                 href={isAdmin ? '/admin/verifications' : '/developer/my-submissions'}
               >
                 View all
               </Link>
             </div>
-            <div className="card divide-y divide-slate-100">
+            <div className="card divide-y divide-border">
               {isAdmin ? (
                 adminPendingReviews.length > 0 ? (
                   adminPendingReviews.map(row => (
-                    <Link className="block p-4 hover:bg-slate-50" key={row.href} href={row.href}>
+                    <Link className="block p-4 hover:bg-muted" key={row.href} href={row.href}>
                       <p className="text-sm font-semibold">{row.title}</p>
                       <p className="muted mt-1 text-xs">
                         {row.developer_name} · {titleCase(row.status)}
@@ -340,7 +340,7 @@ export async function Overview({
                   <Link
                     key={row.id}
                     href={`/developer/my-submissions/${'task_id' in row ? row.id : `work_${row.id}`}`}
-                    className="block p-4 hover:bg-slate-50"
+                    className="block p-4 hover:bg-muted"
                   >
                     <p className="text-sm font-semibold">{String(row.title || '')}</p>
                     <p className="muted mt-1 text-xs">
@@ -358,17 +358,17 @@ export async function Overview({
             <section>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold">
-                  <Bell size={16} className="text-indigo-500" />
+                  <Bell size={16} className="text-primary" />
                   <span>Recent notifications</span>
                 </h2>
-                <Link className="text-sm text-indigo-600 hover:underline" href="/developer/notifications">
+                <Link className="text-sm text-primary hover:underline" href="/developer/notifications">
                   View all
                 </Link>
               </div>
-              <div className="card divide-y divide-slate-100">
+              <div className="card divide-y divide-border">
                 {devNotifications.length > 0 ? (
                   devNotifications.slice(0, 4).map(item => (
-                    <div key={item.id} className={`p-4 ${!item.read_at ? 'bg-indigo-50/40' : ''}`}>
+                    <div key={item.id} className={`p-4 ${!item.read_at ? 'bg-secondary/40' : ''}`}>
                       <p className="text-sm font-semibold">{String(item.title || '')}</p>
                       <p className="muted mt-1 text-xs">{String(item.message || '')}</p>
                       <p className="muted mt-1 text-[11px]">

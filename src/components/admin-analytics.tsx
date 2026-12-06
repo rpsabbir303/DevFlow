@@ -171,7 +171,7 @@ export async function AdminAnalytics({ title, description }: { title: string; de
     <>
       <PageHeading title={title} description={description} />
       {queryErrors.length > 0 && (
-        <div role="alert" className="mb-5 space-y-1 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
+        <div role="alert" className="mb-5 space-y-1 rounded-lg bg-warning p-4 text-sm text-warning-foreground">
           {queryErrors.map(message => (
             <p key={message}>{message}</p>
           ))}
@@ -183,7 +183,7 @@ export async function AdminAnalytics({ title, description }: { title: string; de
           <div key={label} className="card p-5">
             <div className="flex items-center justify-between">
               <span className="muted text-sm">{label}</span>
-              <Icon size={18} className="text-indigo-500" />
+              <Icon size={18} className="text-primary" />
             </div>
             <div className="mt-3 text-2xl font-bold">{value}</div>
             <p className="muted mt-1 text-xs">{sub}</p>
@@ -204,16 +204,16 @@ export async function AdminAnalytics({ title, description }: { title: string; de
               projectProgress.map(project => (
                 <div key={project.id} className="space-y-1.5">
                   <div className="flex items-center justify-between text-sm">
-                    <Link href={`/admin/projects/${project.id}`} className="font-semibold hover:text-indigo-600">
+                    <Link href={`/admin/projects/${project.id}`} className="font-semibold hover:text-primary">
                       {project.name}
                     </Link>
                     <span className="muted text-xs">
                       {project.client} · {project.done}/{project.total} ({project.progress}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-indigo-600 transition-all"
+                      className="h-full rounded-full bg-primary transition-all"
                       style={{ width: `${project.progress}%` }}
                     />
                   </div>
@@ -246,7 +246,7 @@ export async function AdminAnalytics({ title, description }: { title: string; de
                   developerWorkload.map(dev => (
                     <tr key={dev.id}>
                       <td>
-                        <Link href={`/admin/developers/${dev.id}`} className="font-semibold text-indigo-600 hover:underline">
+                        <Link href={`/admin/developers/${dev.id}`} className="font-semibold text-primary hover:underline">
                           {dev.name}
                         </Link>
                       </td>
@@ -264,14 +264,14 @@ export async function AdminAnalytics({ title, description }: { title: string; de
         <section className="card p-6">
           <h2 className="font-bold">Work distribution</h2>
           <dl className="mt-4 grid gap-4 sm:grid-cols-2 text-sm">
-            <div className="rounded-xl border border-slate-200 p-4">
+            <div className="rounded-xl border border-border p-4">
               <dt className="muted text-xs">Assigned task submissions</dt>
               <dd className="mt-1 text-xl font-bold">{subRows.length}</dd>
               <dd className="muted text-xs">
                 {subRows.filter(s => s.status === 'APPROVED').length} approved
               </dd>
             </div>
-            <div className="rounded-xl border border-slate-200 p-4">
+            <div className="rounded-xl border border-border p-4">
               <dt className="muted text-xs">Self-reported completed work</dt>
               <dd className="mt-1 text-xl font-bold">{workRows.length}</dd>
               <dd className="muted text-xs">
@@ -291,7 +291,7 @@ export async function AdminAnalytics({ title, description }: { title: string; de
                 <Link
                   key={task.id}
                   href={`/admin/tasks/${task.id}`}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:border-indigo-300"
+                  className="flex items-center justify-between rounded-xl border border-border p-3 hover:border-primary/40"
                 >
                   <div>
                     <p className="text-sm font-semibold">{String(task.title || '')}</p>
@@ -299,7 +299,7 @@ export async function AdminAnalytics({ title, description }: { title: string; de
                       {String(task.project_name || 'Project')} · {titleCase(String(task.status || ''))}
                     </p>
                   </div>
-                  <span className="badge !bg-rose-50 !text-rose-700">
+                  <span className="badge !bg-destructive !text-destructive-foreground">
                     Due {formatDisplayDate(task.deadline) || String(task.deadline)}
                   </span>
                 </Link>

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { describeAuthLinkError, EXPIRED_INVITATION_MESSAGE, readAuthLinkError } from '@/lib/auth-link-errors'
 import { isSupabaseConfigured } from '@/lib/config'
 import { establishAuthCallbackSession } from '@/lib/supabase/auth-callback'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { supabaseBrowser } from '@/lib/supabase/browser'
 
 interface VerifiedInvite {
@@ -170,10 +171,13 @@ export function AcceptInvitationForm() {
   }
 
   return (
-    <main className="min-h-screen grid place-items-center p-5">
+    <main className="relative min-h-screen grid place-items-center p-5">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-indigo-600 text-xl font-bold text-white">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
             D
           </div>
           <h1 className="text-2xl font-bold">Activate your DevFlow account</h1>
@@ -186,7 +190,7 @@ export function AcceptInvitationForm() {
 
         <div className="card space-y-5 p-7">
           {activated ? (
-            <div role="status" className="space-y-3 rounded-lg bg-emerald-50 p-4 text-emerald-800">
+            <div role="status" className="space-y-3 rounded-lg bg-success p-4 text-success-foreground">
               <div className="flex items-center gap-2 font-semibold">
                 <CheckCircle2 size={18} />
                 Account activated
@@ -197,13 +201,13 @@ export function AcceptInvitationForm() {
               </Link>
             </div>
           ) : verifying ? (
-            <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600">
+            <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
               <LoaderCircle className="animate-spin" size={16} />
               Verifying invitation link...
             </div>
           ) : !invite ? (
             <div className="space-y-4">
-              <div role="alert" className="flex items-start gap-2.5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+              <div role="alert" className="flex items-start gap-2.5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
                 <ShieldAlert className="mt-0.5 shrink-0" size={18} />
                 <div>
                   <p className="font-semibold">
@@ -226,8 +230,8 @@ export function AcceptInvitationForm() {
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-5" noValidate>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
-                <p className="font-semibold text-slate-900">{invite.full_name || 'Invited Developer'}</p>
+              <div className="rounded-lg border border-border bg-muted px-3.5 py-2.5 text-sm">
+                <p className="font-semibold text-foreground">{invite.full_name || 'Invited Developer'}</p>
                 <p className="muted text-xs">{invite.email}</p>
               </div>
 
@@ -248,7 +252,7 @@ export function AcceptInvitationForm() {
                   />
                   <button
                     type="button"
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700"
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-secondary-foreground"
                     onClick={() => setShow(!show)}
                     aria-label={show ? 'Hide password' : 'Show password'}
                   >
@@ -275,7 +279,7 @@ export function AcceptInvitationForm() {
               </div>
 
               {error && (
-                <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+                <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
                   {error}
                 </p>
               )}
@@ -289,7 +293,7 @@ export function AcceptInvitationForm() {
         </div>
 
         {!configured && (
-          <p role="alert" className="mt-4 text-center text-sm text-amber-700">
+          <p role="alert" className="mt-4 text-center text-sm text-warning-foreground">
             Authentication is unavailable until Supabase environment variables are configured.
           </p>
         )}

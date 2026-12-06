@@ -24,6 +24,7 @@ import { ReportPreview } from '@/components/report-preview'
 import {
   LazyArchiveClient,
   LazyArchiveProject,
+  LazyDeleteRecordAction,
   LazyCompanySettingsForm,
   LazyDataTable,
   LazyDeveloperInvitationActions,
@@ -77,7 +78,7 @@ function renderDetailValue(key: string, value: unknown) {
     : null
   if (safeUrl) {
     return (
-      <a className="text-indigo-600 underline break-all" href={safeUrl} target="_blank" rel="noreferrer">
+      <a className="text-primary underline break-all" href={safeUrl} target="_blank" rel="noreferrer">
         {safeUrl}
       </a>
     )
@@ -116,7 +117,7 @@ export default async function AdminPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {data.error && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {data.error}
           </p>
         )}
@@ -175,7 +176,7 @@ export default async function AdminPage({
         <>
           <PageHeading title="My profile" description="Manage your administrator profile, photo, and password." />
           {profileError && (
-            <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
               {profileError}
             </p>
           )}
@@ -212,7 +213,7 @@ export default async function AdminPage({
         <>
           <PageHeading title="Company details" description="Configure agency details, branding logo, timezone, and report defaults." />
           {companyError && (
-            <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+            <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
               {companyError}
             </p>
           )}
@@ -229,11 +230,11 @@ export default async function AdminPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Link className="card p-6 hover:border-indigo-300" href="/admin/settings/company">
+          <Link className="card p-6 hover:border-primary/40" href="/admin/settings/company">
             <p className="font-semibold">Company & branding settings →</p>
             <p className="muted mt-1 text-sm">Organization details, private branding logo, timezone, and PDF defaults.</p>
           </Link>
-          <Link className="card p-6 hover:border-indigo-300" href="/admin/settings/profile">
+          <Link className="card p-6 hover:border-primary/40" href="/admin/settings/profile">
             <p className="font-semibold">My profile & password →</p>
             <p className="muted mt-1 text-sm">Update your name, contact info, photo, and account password.</p>
           </Link>
@@ -250,7 +251,7 @@ export default async function AdminPage({
             title="Invite developer"
             description="Send a secure account invitation. The developer remains Pending until they set their password."
           />
-          <Suspense fallback={<div className="card max-w-xl p-6 text-sm text-slate-500">Loading invitation form...</div>}>
+          <Suspense fallback={<div className="card max-w-xl p-6 text-sm text-muted-foreground">Loading invitation form...</div>}>
             <LazyDeveloperInvite />
           </Suspense>
         </>
@@ -297,7 +298,7 @@ export default async function AdminPage({
       return (
         <>
           <PageHeading title={spec.title} description={`Unable to load record ${actualId}`} />
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {recordError}
           </p>
         </>
@@ -362,18 +363,18 @@ export default async function AdminPage({
           <section className="card p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-bold">Client projects ({clientProjects.rows.length})</h2>
-              <Link className="text-xs font-semibold text-indigo-600 hover:underline" href="/admin/projects/new">
+              <Link className="text-xs font-semibold text-primary hover:underline" href="/admin/projects/new">
                 + New project
               </Link>
             </div>
-            {clientProjects.error && <p className="text-xs text-rose-600 mb-3">{clientProjects.error}</p>}
+            {clientProjects.error && <p className="text-xs text-destructive-foreground mb-3">{clientProjects.error}</p>}
             {clientProjects.rows.length === 0 ? (
               <p className="muted text-sm">No projects assigned to this client yet.</p>
             ) : (
               <ul className="space-y-2 text-sm">
                 {clientProjects.rows.map(p => (
-                  <li key={p.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5">
-                    <Link href={`/admin/projects/${p.id}`} className="font-semibold text-indigo-600 hover:underline">
+                  <li key={p.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5">
+                    <Link href={`/admin/projects/${p.id}`} className="font-semibold text-primary hover:underline">
                       {String(p.name)}
                     </Link>
                     <span className="badge">{titleCase(String(p.status || ''))}</span>
@@ -385,7 +386,7 @@ export default async function AdminPage({
           <section className="card p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-bold">Monthly reports ({clientReports.rows.length})</h2>
-              <Link className="text-xs font-semibold text-indigo-600 hover:underline" href="/admin/reports/new">
+              <Link className="text-xs font-semibold text-primary hover:underline" href="/admin/reports/new">
                 Generate report
               </Link>
             </div>
@@ -394,8 +395,8 @@ export default async function AdminPage({
             ) : (
               <ul className="space-y-2 text-sm">
                 {clientReports.rows.map(r => (
-                  <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5">
-                    <Link href={`/admin/reports/${r.id}`} className="font-semibold text-indigo-600 hover:underline">
+                  <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5">
+                    <Link href={`/admin/reports/${r.id}`} className="font-semibold text-primary hover:underline">
                       {String(r.period)} (v{String(r.version)})
                     </Link>
                     <span className="muted text-xs">{formatDisplayDate(r.created_at) || ''}</span>
@@ -485,17 +486,18 @@ export default async function AdminPage({
               Edit
             </Link>
             <LazyArchiveProject id={actualId} cancelled={record.status === 'CANCELLED'} />
+            <LazyDeleteRecordAction kind="projects" ids={[actualId]} names={[String(record.name)]} returnTo="/admin/projects" />
           </div>
 
-          <nav aria-label="Project sections" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <nav aria-label="Project sections" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-3">
             {tabs.map(([tabKey, label]) => (
               <Link
                 key={tabKey}
                 href={`/admin/projects/${actualId}?tab=${tabKey}`}
                 className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
                   activeTab === tabKey
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-secondary-foreground hover:bg-accent'
                 }`}
               >
                 {label}
@@ -524,7 +526,7 @@ export default async function AdminPage({
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-bold">Project tasks ({projectTasks.total})</h2>
                 <Link
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  className="text-xs font-semibold text-primary hover:underline"
                   href={`/admin/tasks/new?project_id=${actualId}`}
                 >
                   + New task
@@ -535,9 +537,9 @@ export default async function AdminPage({
               ) : (
                 <ul className="space-y-2 text-sm">
                   {projectTasks.rows.map(task => (
-                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
                       <div className="min-w-0">
-                        <Link href={`/admin/tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
+                        <Link href={`/admin/tasks/${task.id}`} className="font-semibold text-primary hover:underline">
                           {String(task.title)}
                         </Link>
                         <div className="mt-1">
@@ -566,13 +568,13 @@ export default async function AdminPage({
               {!vaultActivityRes.data || vaultActivityRes.data.length === 0 ? (
                 <p className="muted text-sm">No Project Vault activity recorded for this project yet.</p>
               ) : (
-                <ul className="divide-y divide-slate-100 text-sm">
+                <ul className="divide-y divide-border text-sm">
                   {(vaultActivityRes.data as Array<Record<string, unknown>>).map(item => {
                     const actor = item.actor as { full_name?: string } | null
                     return (
                       <li key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div>
-                          <p className="font-semibold text-slate-900">{String(item.action)}</p>
+                          <p className="font-semibold text-foreground">{String(item.action)}</p>
                           <p className="muted text-xs">
                             {actor?.full_name || 'User'} · {String(item.resource_type)}
                           </p>
@@ -610,8 +612,8 @@ export default async function AdminPage({
                   </div>
                   <span className="badge">{progress}%</span>
                 </div>
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full bg-indigo-600" style={{ width: `${progress}%` }} />
+                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                 </div>
                 <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -722,25 +724,25 @@ export default async function AdminPage({
                 </span>
               </div>
               <dl className="mt-4 grid gap-4 sm:grid-cols-4 text-sm">
-                <div className="rounded-xl border border-slate-200 p-3.5">
+                <div className="rounded-xl border border-border p-3.5">
                   <dt className="muted text-xs">Invitation sent</dt>
                   <dd className="mt-1 font-semibold">
                     {latestInvitation?.invited_at ? formatDisplayDate(latestInvitation.invited_at) || new Date(latestInvitation.invited_at).toLocaleDateString() : '—'}
                   </dd>
                 </div>
-                <div className="rounded-xl border border-slate-200 p-3.5">
+                <div className="rounded-xl border border-border p-3.5">
                   <dt className="muted text-xs">Expires</dt>
                   <dd className="mt-1 font-semibold">
                     {latestInvitation?.expires_at ? formatDisplayDate(latestInvitation.expires_at) || new Date(latestInvitation.expires_at).toLocaleDateString() : '—'}
                   </dd>
                 </div>
-                <div className="rounded-xl border border-slate-200 p-3.5">
+                <div className="rounded-xl border border-border p-3.5">
                   <dt className="muted text-xs">Accepted</dt>
                   <dd className="mt-1 font-semibold">
                     {latestInvitation?.accepted_at ? formatDisplayDate(latestInvitation.accepted_at) || new Date(latestInvitation.accepted_at).toLocaleDateString() : '—'}
                   </dd>
                 </div>
-                <div className="rounded-xl border border-slate-200 p-3.5">
+                <div className="rounded-xl border border-border p-3.5">
                   <dt className="muted text-xs">Last login</dt>
                   <dd className="mt-1 font-semibold">
                     {lastSignInAt ? formatDisplayDate(lastSignInAt) || new Date(lastSignInAt).toLocaleDateString() : 'Never'}
@@ -749,28 +751,28 @@ export default async function AdminPage({
               </dl>
               {invitations.length > 0 && (
                 <div className="mt-5">
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Invitation history
                   </h3>
-                  <div className="overflow-x-auto rounded-lg border border-slate-100">
+                  <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-100 bg-slate-50 text-slate-500">
+                        <tr className="border-b border-border bg-muted text-muted-foreground">
                           <th className="px-3 py-2 font-semibold">Status</th>
                           <th className="px-3 py-2 font-semibold">Sent</th>
                           <th className="px-3 py-2 font-semibold">Expires</th>
                           <th className="px-3 py-2 font-semibold">Accepted / Cancelled</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-border">
                         {invitations.map(inv => {
                           const eff = resolveEffectiveInvitationStatus(inv, now)
                           return (
                             <tr key={inv.id}>
                               <td className="px-3 py-2 font-medium">{titleCase(eff)}</td>
-                              <td className="px-3 py-2 text-slate-600">{formatDisplayDate(inv.invited_at) || inv.invited_at}</td>
-                              <td className="px-3 py-2 text-slate-600">{formatDisplayDate(inv.expires_at) || inv.expires_at}</td>
-                              <td className="px-3 py-2 text-slate-600">
+                              <td className="px-3 py-2 text-muted-foreground">{formatDisplayDate(inv.invited_at) || inv.invited_at}</td>
+                              <td className="px-3 py-2 text-muted-foreground">{formatDisplayDate(inv.expires_at) || inv.expires_at}</td>
+                              <td className="px-3 py-2 text-muted-foreground">
                                 {inv.accepted_at
                                   ? `Accepted ${formatDisplayDate(inv.accepted_at) || inv.accepted_at}`
                                   : inv.cancelled_at
@@ -810,19 +812,19 @@ export default async function AdminPage({
           <section className="card p-6">
             <h2 className="font-bold">Workload & performance</h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-4 text-sm">
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl border border-border p-4">
                 <dt className="muted text-xs">Assigned tasks</dt>
                 <dd className="mt-1 text-xl font-bold">{devTasks.length}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl border border-border p-4">
                 <dt className="muted text-xs">Logged time</dt>
                 <dd className="mt-1 text-xl font-bold">{totalHours.toFixed(1)} h</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl border border-border p-4">
                 <dt className="muted text-xs">Approved work</dt>
                 <dd className="mt-1 text-xl font-bold">{approvedCount}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl border border-border p-4">
                 <dt className="muted text-xs">Pending reviews</dt>
                 <dd className="mt-1 text-xl font-bold">{pendingCount}</dd>
               </div>
@@ -833,8 +835,8 @@ export default async function AdminPage({
             ) : (
               <ul className="space-y-2 text-sm">
                 {devTasks.map(task => (
-                  <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5">
-                    <Link href={`/admin/tasks/${task.id}`} className="font-semibold text-indigo-600 hover:underline">
+                  <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5">
+                    <Link href={`/admin/tasks/${task.id}`} className="font-semibold text-primary hover:underline">
                       {task.title}
                     </Link>
                     <span className="badge">{titleCase(task.status)}</span>
@@ -876,9 +878,9 @@ export default async function AdminPage({
             ) : (
               <ul className="space-y-2 text-sm">
                 {taskSubs.rows.map(sub => (
-                  <li key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3">
+                  <li key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
                     <div>
-                      <Link href={`/admin/verifications/${sub.id}`} className="font-semibold text-indigo-600 hover:underline">
+                      <Link href={`/admin/verifications/${sub.id}`} className="font-semibold text-primary hover:underline">
                         {String(sub.title)}
                       </Link>
                       <p className="muted text-xs">
@@ -901,7 +903,7 @@ export default async function AdminPage({
       attachmentSection = (
         <>
           {att.error && (
-            <p role="alert" className="mt-4 max-w-4xl rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p role="alert" className="mt-4 max-w-4xl rounded-lg bg-warning p-3 text-sm text-warning-foreground">
               Could not load evidence attachments: {att.error}
             </p>
           )}
@@ -910,6 +912,7 @@ export default async function AdminPage({
             parentId={actualId}
             initial={att.items}
             canManage={false}
+            canDelete={record.status === 'PENDING_VERIFICATION'}
           />
         </>
       )
@@ -921,6 +924,9 @@ export default async function AdminPage({
           title={String(record.name || record.title || record.full_name || record.id)}
           description={`${spec.title} / ${section === 'tasks' ? taskDisplayId(String(record.id)) : record.id}`}
         />
+        {section === 'verifications' && record.status === 'PENDING_VERIFICATION' && (
+          <div className="mb-5"><LazyDeleteRecordAction kind={selfReported ? 'completed_work' : 'submissions'} ids={[actualId]} names={[String(record.title)]} returnTo="/admin/verifications" /></div>
+        )}
         {['clients', 'projects', 'tasks'].includes(section) && (
           <div className="mb-5 flex flex-wrap items-center gap-2">
             <Link className="btn btn-secondary" href={`/admin/${section}/${actualId}/edit`}>
@@ -930,6 +936,9 @@ export default async function AdminPage({
             {section === 'projects' && <LazyArchiveProject id={actualId} cancelled={record.status === 'CANCELLED'} />}
             {section === 'tasks' && (
               <LazyTaskStatusControl id={actualId} status={String(record.status || 'BACKLOG')} role="ADMIN" />
+            )}
+            {(section === 'clients' || section === 'tasks') && (
+              <LazyDeleteRecordAction kind={section} ids={[actualId]} names={[String(record.name || record.title)]} returnTo={`/admin/${section}`} />
             )}
           </div>
         )}
@@ -986,7 +995,7 @@ export default async function AdminPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {data.error && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {data.error}
           </p>
         )}
@@ -1026,7 +1035,7 @@ export default async function AdminPage({
       <>
         <PageHeading title={spec.title} description={spec.description} />
         {err && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {err}
           </p>
         )}
@@ -1087,7 +1096,7 @@ export default async function AdminPage({
           action={{ href: '/admin/projects/new', label: 'New project' }}
         />
         {err && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {err}
           </p>
         )}
@@ -1160,7 +1169,7 @@ export default async function AdminPage({
           action={{ href: '/admin/developers/new', label: 'Invite developer' }}
         />
         {developersData.error && (
-          <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+          <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
             {developersData.error}
           </p>
         )}
@@ -1175,7 +1184,7 @@ export default async function AdminPage({
     return (
       <>
         <PageHeading title={spec.title} description={spec.description} action={{ href: '/admin/tasks/new', label: 'New task' }} />
-        {data.error && <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{data.error}</p>}
+        {data.error && <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">{data.error}</p>}
         <LazyTaskListTable data={data} state={state} base="/admin/tasks" statuses={spec.statuses || []} title={spec.title} />
       </>
     )
@@ -1208,12 +1217,12 @@ export default async function AdminPage({
         }
       />
       {data.error && (
-        <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {data.error}
         </p>
       )}
       {section === 'reports' && (
-        <p className="mb-5 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-800">
+        <p className="mb-5 rounded-lg bg-secondary p-4 text-sm text-secondary-foreground">
           Reports include approved work only. New versions include late approvals while preserving previous snapshots.
         </p>
       )}

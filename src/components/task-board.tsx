@@ -94,7 +94,7 @@ export function TaskBoard({
         return (
           <section
             key={status}
-            className="w-72 min-w-72 shrink-0 rounded-xl bg-slate-100 p-3"
+            className="w-72 min-w-72 shrink-0 rounded-xl bg-muted p-3"
             onDragOver={e => {
               if (columnAcceptsDrop) e.preventDefault()
             }}
@@ -107,7 +107,7 @@ export function TaskBoard({
           >
             <h2 className="mb-3 flex justify-between text-sm font-bold">
               <span>{titleCase(status)}</span>
-              <span className="text-slate-600">{columnRows.length}</span>
+              <span className="text-muted-foreground">{columnRows.length}</span>
             </h2>
             <div className="space-y-3">
               {columnRows.map(row => {
@@ -128,8 +128,8 @@ export function TaskBoard({
                     }}
                     className={`card p-4 ${!demo && rowEditable ? 'cursor-grab active:cursor-grabbing' : ''} ${isBusy ? 'opacity-60' : ''}`}
                   >
-                    <Link href={`${hrefBase}/${row.id}`} className="block hover:text-indigo-600">
-                      <span className="text-xs font-semibold text-indigo-600" title={String(row.id)}>{taskDisplayId(String(row.id))}</span>
+                    <Link href={`${hrefBase}/${row.id}`} className="block hover:text-primary">
+                      <span className="text-xs font-semibold text-primary" title={String(row.id)}>{taskDisplayId(String(row.id))}</span>
                       <p className="text-sm font-semibold">{String(row.title || '')}</p>
                     </Link>
                     <p className="muted mt-1 text-xs">{projectName}</p>

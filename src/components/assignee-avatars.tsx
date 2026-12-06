@@ -1,6 +1,13 @@
 import { initialsOf, type TaskAssignee } from '@/lib/project-assignments'
 
-const palette = ['bg-indigo-100 text-indigo-700', 'bg-emerald-100 text-emerald-700', 'bg-amber-100 text-amber-800', 'bg-sky-100 text-sky-700', 'bg-rose-100 text-rose-700', 'bg-violet-100 text-violet-700']
+const palette = [
+  'bg-secondary text-primary',
+  'bg-success text-success-foreground',
+  'bg-warning text-warning-foreground',
+  'bg-accent text-accent-foreground',
+  'bg-destructive text-destructive-foreground',
+  'bg-muted text-muted-foreground',
+]
 
 function colorFor(id: string) {
   let hash = 0
@@ -30,18 +37,18 @@ export function AssigneeAvatars({
           <span
             key={assignee.id}
             title={assignee.name}
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold ${colorFor(assignee.id)}`}
+            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-card text-[10px] font-bold ${colorFor(assignee.id)}`}
           >
             {initialsOf(assignee.name)}
           </span>
         ))}
         {hidden > 0 && (
-          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-slate-100 px-1 text-[10px] font-bold text-slate-600">
+          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-card bg-muted px-1 text-[10px] font-bold text-muted-foreground">
             +{hidden}
           </span>
         )}
       </div>
-      {showNames && <span className="text-xs text-slate-700">{assignees.map(a => a.name).join(', ')}</span>}
+      {showNames && <span className="text-xs text-secondary-foreground">{assignees.map(a => a.name).join(', ')}</span>}
     </div>
   )
 }

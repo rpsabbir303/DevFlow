@@ -225,7 +225,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
   return (
     <form className="card max-w-3xl p-6" onSubmit={handleSubmit(submit)} noValidate>
       {choicesError && (
-        <p role="alert" className="mb-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        <p role="alert" className="mb-5 rounded-lg bg-warning p-3 text-sm text-warning-foreground">
           {choicesError}
         </p>
       )}
@@ -255,12 +255,12 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                 <div key={field.name} className="sm:col-span-2">
                   <label className="label" htmlFor="assignee-search">
                     Assignees
-                    <span className="ml-1.5 text-[11px] font-normal text-slate-400">
+                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
                       (ACTIVE developers assigned to the selected project)
                     </span>
                   </label>
                   {!selectedProjectId && !choicesLoading ? (
-                    <p className="rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-600">
+                    <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
                       Select a project first to choose from its assigned developers.
                     </p>
                   ) : (
@@ -280,7 +280,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                             Assign developers from the{' '}
                             <Link
                               href={`/admin/projects/${String(selectedProjectId)}?tab=team`}
-                              className="font-semibold text-indigo-600 hover:underline"
+                              className="font-semibold text-primary hover:underline"
                             >
                               project Team tab
                             </Link>{' '}
@@ -291,7 +291,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                     />
                   )}
                   {errors[field.name]?.message && (
-                    <p role="alert" className="mt-1 text-xs text-rose-600">
+                    <p role="alert" className="mt-1 text-xs text-destructive-foreground">
                       {String(errors[field.name]?.message)}
                     </p>
                   )}
@@ -330,7 +330,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                   {field.label}
                   {field.required ? ' *' : ''}
                   {(isLockedText || isLockedSelect) && (
-                    <span className="ml-1.5 text-[11px] font-normal text-slate-400">(Managed by Admin)</span>
+                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">(Managed by Admin)</span>
                   )}
                 </label>
                 {field.type === 'multi-select' ? (
@@ -351,7 +351,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                 ) : isForeignSelect ? (
                   <select
                     id={field.name}
-                    className={`input ${isLockedSelect ? 'bg-slate-50 text-slate-500' : ''}`}
+                    className={`input ${isLockedSelect ? 'bg-muted text-muted-foreground' : ''}`}
                     required={field.required}
                     disabled={choicesLoading}
                     aria-invalid={Boolean(fieldError)}
@@ -398,7 +398,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                 ) : (
                   <input
                     id={field.name}
-                    className={`input ${isLockedText ? 'bg-slate-50 text-slate-500' : ''}`}
+                    className={`input ${isLockedText ? 'bg-muted text-muted-foreground' : ''}`}
                     type={field.type || 'text'}
                     placeholder={field.placeholder}
                     min={field.min}
@@ -412,7 +412,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
                   />
                 )}
                 {fieldError && (
-                  <p id={errorId} role="alert" className="mt-1 text-xs text-rose-600">
+                  <p id={errorId} role="alert" className="mt-1 text-xs text-destructive-foreground">
                     {String(fieldError)}
                   </p>
                 )}
@@ -446,7 +446,7 @@ export function RecordForm({ kind, initial, id, choices = emptyChoices, role = '
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="mt-5 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}

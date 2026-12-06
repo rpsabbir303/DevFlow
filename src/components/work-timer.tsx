@@ -178,12 +178,12 @@ export function WorkTimer({
         <p className="muted mb-3 text-xs">Minimum save duration is 30 seconds.</p>
       )}
       {timer?.state === 'STOPPED' && seconds < 30 && (
-        <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        <p role="alert" className="mb-3 rounded-lg bg-warning p-3 text-sm text-warning-foreground">
           Timers under 30 seconds cannot be saved as a time entry. Discard this timer to start a new session.
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="mb-3 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}

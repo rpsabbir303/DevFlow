@@ -1,7 +1,8 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { Copy, ExternalLink, Link2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink, Link2, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { DeleteRecordAction } from '@/components/delete-record-action'
 import { LINK_CATEGORIES, type VaultLinkItem } from '@/lib/vault/constants'
 import { formatDisplayDate } from '@/lib/dates'
 
@@ -82,19 +83,6 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
     }
   }
 
-  async function deleteLink(item: VaultLinkItem) {
-    if (!window.confirm(`Delete link "${item.name}"?`)) return
-    try {
-      const res = await fetch(`/api/projects/${projectId}/vault/links/${item.id}`, { method: 'DELETE' })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || 'Delete failed')
-      toast.success('Link deleted')
-      onChanged()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed')
-    }
-  }
-
   async function copyUrl(rawUrl: string) {
     await navigator.clipboard.writeText(rawUrl)
     toast.success('URL copied')
@@ -157,7 +145,7 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
         <form onSubmit={saveLink} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">{editingId ? 'Edit link' : 'Add important link'}</h3>
-            <button type="button" onClick={resetForm} className="text-xs font-semibold text-slate-500">
+            <button type="button" onClick={resetForm} className="text-xs font-semibold text-muted-foreground">
               Cancel
             </button>
           </div>
@@ -202,35 +190,35 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
 
       {grouped.length === 0 ? (
         <div className="card p-10 text-center">
-          <Link2 className="mx-auto mb-2 text-slate-400" size={24} />
-          <p className="text-sm font-medium text-slate-700">No important links saved yet</p>
+          <Link2 className="mx-auto mb-2 text-muted-foreground" size={24} />
+          <p className="text-sm font-medium text-secondary-foreground">No important links saved yet</p>
           <p className="muted mt-1 text-xs">Add GitHub repos, Figma files, staging/production URLs, Swagger docs, and cloud consoles.</p>
         </div>
       ) : (
         <div className="space-y-4">
           {grouped.map(([cat, items]) => (
             <div key={cat} className="card overflow-hidden">
-              <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">{cat}</h3>
+              <div className="border-b border-border bg-muted/80 px-4 py-2.5 flex items-center gap-2">
+                <h3 className="text-sm font-bold text-foreground">{cat}</h3>
                 <span className="badge">{items.length}</span>
               </div>
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-border">
                 {items.map(item => {
                   const canDelete = Boolean(userRole && userId)
                   return (
-                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70">
+                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/70">
                       <div className="min-w-0">
                         <a
                           href={item.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:underline text-sm"
+                          className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline text-sm"
                         >
                           {item.name}
                           <ExternalLink size={13} />
                         </a>
                         <p className="muted truncate text-xs">{item.url}</p>
-                        {item.description && <p className="mt-0.5 text-xs text-slate-600">{item.description}</p>}
+                        {item.description && <p className="mt-0.5 text-xs text-muted-foreground">{item.description}</p>}
                         <p className="muted mt-1 text-[11px]">
                           Updated {formatDisplayDate(item.updated_at) || new Date(item.updated_at).toLocaleDateString()}
                           {item.created_by_name ? ` · Added by ${item.created_by_name}` : ''}
@@ -241,7 +229,7 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
                           type="button"
                           title="Copy URL"
                           onClick={() => copyUrl(item.url)}
-                          className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                          className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                         >
                           <Copy size={14} />
                         </button>
@@ -249,19 +237,12 @@ export function LinksPanel({ projectId, userRole, userId, links, onChanged }: Pr
                           type="button"
                           title="Edit link"
                           onClick={() => startEdit(item)}
-                          className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                          className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                         >
                           <Pencil size={14} />
                         </button>
                         {canDelete && (
-                          <button
-                            type="button"
-                            title="Delete link"
-                            onClick={() => deleteLink(item)}
-                            className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <DeleteRecordAction kind="vault" ids={[item.id]} names={[item.name]} url={`/api/projects/${projectId}/vault/links/${item.id}`} compact onDeleted={onChanged} />
                         )}
                       </div>
                     </li>

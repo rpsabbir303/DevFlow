@@ -254,6 +254,7 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
       '20261204100000_project_task_read_indexes.sql',
       '20261204110000_task_list_search_view.sql',
       '20261204120000_full_app_performance_indexes.sql',
+      '20261206090000_guarded_record_deletion.sql',
     ])
     expect(res.findings).toEqual([])
     expect(res.hasErrors).toBe(false)

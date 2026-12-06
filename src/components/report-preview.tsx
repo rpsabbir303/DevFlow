@@ -49,7 +49,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
 
   return (
     <article className="card max-w-5xl overflow-hidden">
-      <div className="border-b border-slate-200 bg-slate-50 p-7 sm:p-10">
+      <div className="border-b border-border bg-muted p-7 sm:p-10">
         <div className="flex flex-wrap justify-between gap-5">
           <div>
             <div className="mb-7 flex items-center gap-3">
@@ -57,7 +57,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={branding.logoUrl} alt={companyName} className="h-10 w-auto max-w-40 object-contain" />
               ) : (
-                <div className="grid h-10 w-10 place-items-center rounded-lg bg-indigo-600 font-bold text-white">
+                <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary font-bold text-primary-foreground">
                   {companyName.charAt(0).toUpperCase()}
                 </div>
               )}
@@ -92,7 +92,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
       <div className="space-y-8 p-7 sm:p-10">
         {(projectSummary.length > 0 || developerSummary.length > 0) && (
           <div className="grid gap-6 md:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 p-5">
+            <section className="rounded-xl border border-border p-5">
               <h3 className="mb-3 font-bold">Project work summary</h3>
               <ul className="space-y-2 text-sm">
                 {projectSummary.map(row => (
@@ -105,7 +105,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
                 ))}
               </ul>
             </section>
-            <section className="rounded-xl border border-slate-200 p-5">
+            <section className="rounded-xl border border-border p-5">
               <h3 className="mb-3 font-bold">Developer work summary</h3>
               <ul className="space-y-2 text-sm">
                 {developerSummary.map(row => (
@@ -126,7 +126,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
           {items.length ? (
             <div className="space-y-4">
               {items.map(item => (
-                <section key={`${item.source}:${item.id}`} className="rounded-xl border border-slate-200 p-5">
+                <section key={`${item.source}:${item.id}`} className="rounded-xl border border-border p-5">
                   <div className="flex flex-wrap justify-between gap-3">
                     <div>
                       <h4 className="font-semibold">{item.title}</h4>
@@ -141,7 +141,7 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
               ))}
             </div>
           ) : (
-            <p className="muted rounded-xl bg-slate-50 p-6 text-sm">No approved work for this reporting period.</p>
+            <p className="muted rounded-xl bg-muted p-6 text-sm">No approved work for this reporting period.</p>
           )}
         </div>
 
@@ -153,8 +153,8 @@ export function ReportPreview({ record, branding }: { record: Entity; branding?:
         )}
 
         {(branding?.signature || branding?.report_footer) && (
-          <div className="border-t border-slate-200 pt-5 text-xs text-slate-600 space-y-1">
-            {branding.signature && <p className="font-semibold text-slate-800">Authorized signature: {branding.signature}</p>}
+          <div className="border-t border-border pt-5 text-xs text-muted-foreground space-y-1">
+            {branding.signature && <p className="font-semibold text-foreground">Authorized signature: {branding.signature}</p>}
             {branding.report_footer && <p>{branding.report_footer}</p>}
           </div>
         )}

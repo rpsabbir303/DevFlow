@@ -7,6 +7,7 @@ import { describeAuthLinkError, EXPIRED_RECOVERY_MESSAGE, readAuthLinkError } fr
 import { isSupabaseConfigured } from '@/lib/config'
 import { buildResetPasswordUrl, resolveBrowserOrigin } from '@/lib/site-url'
 import { establishAuthCallbackSession } from '@/lib/supabase/auth-callback'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -181,10 +182,13 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
   }
 
   return (
-    <main className="min-h-screen grid place-items-center p-5">
+    <main className="relative min-h-screen grid place-items-center p-5">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle compact />
+      </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-indigo-600 text-xl font-bold text-white">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
             D
           </div>
           <h1 className="text-2xl font-bold">
@@ -200,7 +204,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
         </div>
         <form onSubmit={submit} className="card space-y-5 p-7" noValidate>
           {done ? (
-            <div role="status" className="space-y-3 rounded-lg bg-emerald-50 p-4 text-emerald-800">
+            <div role="status" className="space-y-3 rounded-lg bg-success p-4 text-success-foreground">
               <p>{mode === 'forgot' ? 'If this account exists, a reset link has been sent.' : 'Password updated successfully.'}</p>
               {mode === 'reset' && (
                 <Link className="btn btn-primary w-full" href="/">
@@ -209,7 +213,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
               )}
             </div>
           ) : verifying ? (
-            <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-slate-600">
+            <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
               <LoaderCircle className="animate-spin" size={16} />
               Verifying reset link...
             </div>
@@ -248,7 +252,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
                     />
                     <button
                       type="button"
-                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700"
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-secondary-foreground"
                       onClick={() => setShow(!show)}
                       aria-label={show ? 'Hide password' : 'Show password'}
                     >
@@ -274,7 +278,7 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
                 </div>
               )}
               {error && (
-                <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+                <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
                   {error}
                 </p>
               )}
@@ -285,21 +289,21 @@ export function AuthForm({ mode, initialError = '' }: { mode: Mode; initialError
             </>
           )}
           {mode === 'login' ? (
-            <Link className="block text-center text-sm text-indigo-600 hover:underline" href="/forgot-password">
+            <Link className="block text-center text-sm text-primary hover:underline" href="/forgot-password">
               Forgot password?
             </Link>
           ) : mode === 'reset' && !sessionReady && !verifying ? (
-            <Link className="block text-center text-sm text-indigo-600 hover:underline" href="/forgot-password">
+            <Link className="block text-center text-sm text-primary hover:underline" href="/forgot-password">
               Request a new reset link
             </Link>
           ) : (
-            <Link className="block text-center text-sm text-indigo-600 hover:underline" href="/login">
+            <Link className="block text-center text-sm text-primary hover:underline" href="/login">
               Back to sign in
             </Link>
           )}
         </form>
         {!configured && (
-          <p role="alert" className="mt-4 text-center text-sm text-amber-700">
+          <p role="alert" className="mt-4 text-center text-sm text-warning-foreground">
             Authentication is unavailable until Supabase environment variables are configured.
           </p>
         )}

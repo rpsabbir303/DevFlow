@@ -4,9 +4,9 @@ import dynamic from 'next/dynamic'
 function ChartsSkeleton() {
   return (
     <div className="mb-7 grid gap-5 xl:grid-cols-3" aria-hidden="true">
-      <div className="card h-[310px] animate-pulse bg-slate-50/70 p-5" />
-      <div className="card h-[310px] animate-pulse bg-slate-50/70 p-5" />
-      <div className="card h-[310px] animate-pulse bg-slate-50/70 p-5" />
+      <div className="card h-[310px] animate-pulse bg-muted/70 p-5" />
+      <div className="card h-[310px] animate-pulse bg-muted/70 p-5" />
+      <div className="card h-[310px] animate-pulse bg-muted/70 p-5" />
     </div>
   )
 }
@@ -67,4 +67,7 @@ export const LazyArchiveClient = dynamic(
 )
 export const LazyArchiveProject = dynamic(
   () => import('./archive-project').then(m => m.ArchiveProject),
+)
+export const LazyDeleteRecordAction = dynamic(
+  () => import('./delete-record-action').then(m => m.DeleteRecordAction),
 )

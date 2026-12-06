@@ -25,6 +25,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { isDemoMode } from '@/lib/config'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ size?: number }> }
 
@@ -143,16 +144,16 @@ export function AppShell({
   return (
     <div className="min-h-screen lg:flex">
       <aside
-        className={`${open ? 'block' : 'hidden'} ${collapsed ? 'lg:w-20' : 'lg:w-60'} lg:block fixed lg:sticky top-0 z-30 h-screen w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-4 transition-all`}
+        className={`${open ? 'block' : 'hidden'} ${collapsed ? 'lg:w-20' : 'lg:w-60'} lg:block fixed lg:sticky top-0 z-30 h-screen w-60 shrink-0 overflow-y-auto border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground transition-all`}
       >
         <div className="mb-7 flex items-center justify-between px-2">
           <Link href="/" className="flex items-center gap-2 font-bold text-lg" aria-label="DevFlow home">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white">D</span>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">D</span>
             {!collapsed && 'DevFlow'}
           </Link>
           <button
             type="button"
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+            className="rounded-lg p-2 text-muted-foreground hover:bg-muted lg:hidden"
             onClick={() => setOpen(false)}
             aria-label="Close menu"
           >
@@ -175,7 +176,7 @@ export function AppShell({
                 <Icon size={18} />
                 {!collapsed && <span className="flex-1 truncate">{label}</span>}
                 {!collapsed && isNotifications && (
-                  <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -196,7 +197,7 @@ export function AppShell({
         <button
           type="button"
           aria-expanded={!collapsed}
-          className="mt-5 hidden w-full rounded px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-100 lg:block"
+          className="mt-5 hidden w-full rounded px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted lg:block"
           onClick={() => setCollapsed(!collapsed)}
         >
           {collapsed ? 'Expand' : 'Collapse sidebar'}
@@ -207,26 +208,26 @@ export function AppShell({
           type="button"
           aria-label="Close navigation"
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-20 bg-slate-900/30 lg:hidden"
+          className="fixed inset-0 z-20 bg-black/40 lg:hidden"
         />
       )}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 lg:px-8">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 backdrop-blur px-4 lg:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+              className="rounded-lg p-2 text-secondary-foreground hover:bg-muted lg:hidden"
               onClick={() => setOpen(true)}
               aria-label="Open menu"
               aria-expanded={open}
             >
               <Menu size={21} />
             </button>
-            <nav aria-label="Breadcrumb" className="min-w-0 truncate text-sm text-slate-500">
+            <nav aria-label="Breadcrumb" className="min-w-0 truncate text-sm text-muted-foreground">
               {breadcrumbs.map((part, i) => (
                 <span key={`${part}-${i}`}>
-                  {i > 0 && <span className="mx-2 text-slate-300">/</span>}
-                  <span className={i === breadcrumbs.length - 1 ? 'font-medium text-slate-900' : ''}>
+                  {i > 0 && <span className="mx-2 text-border">/</span>}
+                  <span className={i === breadcrumbs.length - 1 ? 'font-medium text-foreground' : ''}>
                     {part.replaceAll('-', ' ')}
                   </span>
                 </span>
@@ -234,14 +235,15 @@ export function AppShell({
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            <ThemeToggle compact />
             <Link
               aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
-              className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted"
               href={role === 'ADMIN' ? '/admin/notifications' : '/developer/notifications'}
             >
               <Bell size={19} />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 grid min-w-4 h-4 place-items-center rounded-full bg-indigo-600 px-1 text-[10px] font-bold text-white">
+                <span className="absolute -top-0.5 -right-0.5 grid min-w-4 h-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
@@ -255,10 +257,10 @@ export function AppShell({
                 <img
                   src={avatarUrl}
                   alt={displayName}
-                  className="h-8 w-8 rounded-full object-cover border border-slate-200"
+                  className="h-8 w-8 rounded-full object-cover border border-border"
                 />
               ) : (
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-indigo-100 font-bold text-indigo-700">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-secondary font-bold text-primary">
                   {displayName.charAt(0).toUpperCase()}
                 </span>
               )}
@@ -267,7 +269,7 @@ export function AppShell({
           </div>
         </header>
         {demo && (
-          <div className="bg-amber-100 px-5 py-2 text-center text-xs font-bold text-amber-900">
+          <div className="bg-warning px-5 py-2 text-center text-xs font-bold text-warning-foreground">
             DEMO DATA · Visual preview only · Sign in and data changes are unavailable
           </div>
         )}

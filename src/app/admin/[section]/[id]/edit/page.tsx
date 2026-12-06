@@ -19,7 +19,7 @@ export default async function EditRecord({ params }: { params: Promise<{ section
     return (
       <>
         <PageHeading title={`Edit ${section.slice(0, -1)}`} description={`Unable to load record ${id}.`} />
-        <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {error}
         </p>
       </>

@@ -26,7 +26,7 @@ describe('developer status helpers', () => {
       expect(developerStatusBadgeClass(status)).toMatch(/^!bg-.+ !text-.+$/)
     }
     expect(developerStatusLabel('ACTIVE')).toBe('Active')
-    expect(developerStatusBadgeClass('ACTIVE')).toBe('!bg-emerald-50 !text-emerald-700')
+    expect(developerStatusBadgeClass('ACTIVE')).toBe('!bg-success !text-success-foreground')
   })
 
   it('is a server-safe module without a "use client" directive', () => {

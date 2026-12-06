@@ -29,7 +29,7 @@ export default async function DeveloperEditRecord({
           title={kind === 'projects' ? 'Edit project details' : 'Edit task'}
           description={`Unable to load record ${id}.`}
         />
-        <p role="alert" className="mb-5 rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        <p role="alert" className="mb-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground">
           {error}
         </p>
       </>

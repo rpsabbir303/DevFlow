@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { Copy, Eye, EyeOff, ExternalLink, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, Eye, EyeOff, ExternalLink, KeyRound, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { DeleteRecordAction } from '@/components/delete-record-action'
 import {
   CREDENTIAL_CATEGORIES,
   MASKED_SECRET_VALUE,
@@ -190,19 +191,6 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
     }
   }
 
-  async function deleteCredential(item: VaultCredentialSummary) {
-    if (!window.confirm(`Delete credential "${item.name}"? This action cannot be undone.`)) return
-    try {
-      const res = await fetch(`/api/projects/${projectId}/vault/credentials/${item.id}`, { method: 'DELETE' })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || 'Could not delete credential')
-      toast.success('Credential deleted')
-      onChanged()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete credential')
-    }
-  }
-
   const filtered = credentials.filter(item => {
     if (categoryFilter && item.category !== categoryFilter) return false
     const q = search.trim().toLowerCase()
@@ -253,12 +241,12 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
         <form onSubmit={saveCredential} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">{editingId ? 'Edit credential' : 'Add new credential'}</h3>
-            <button type="button" onClick={resetForm} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+            <button type="button" onClick={resetForm} className="text-xs font-semibold text-muted-foreground hover:text-secondary-foreground">
               Cancel
             </button>
           </div>
           {editingId && (
-            <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+            <p className="rounded-lg bg-warning p-2.5 text-xs text-warning-foreground">
               Leave secret fields blank to keep existing encrypted values unchanged.
             </p>
           )}
@@ -320,7 +308,7 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
               <span className="label mb-0">Custom Fields</span>
               <button
                 type="button"
-                className="text-xs font-semibold text-indigo-600 hover:underline"
+                className="text-xs font-semibold text-primary hover:underline"
                 onClick={() => setCustomFields(prev => [...prev, { label: '', value: '', is_secret: true }])}
               >
                 + Add custom field
@@ -345,7 +333,7 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                     setCustomFields(prev => prev.map((f, i) => (i === idx ? { ...f, value: e.target.value } : f)))
                   }
                 />
-                <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={Boolean(field.is_secret)}
@@ -357,7 +345,7 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                 </label>
                 <button
                   type="button"
-                  className="text-xs text-rose-600 hover:underline"
+                  className="text-xs text-destructive-foreground hover:underline"
                   onClick={() => setCustomFields(prev => prev.filter((_, i) => i !== idx))}
                 >
                   Remove
@@ -379,8 +367,8 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
 
       {filtered.length === 0 ? (
         <div className="card p-10 text-center">
-          <KeyRound className="mx-auto mb-2 text-slate-400" size={24} />
-          <p className="text-sm font-medium text-slate-700">No credentials found</p>
+          <KeyRound className="mx-auto mb-2 text-muted-foreground" size={24} />
+          <p className="text-sm font-medium text-secondary-foreground">No credentials found</p>
           <p className="muted mt-1 text-xs">Store encrypted project credentials like Apple Developer, Firebase, Supabase, or API keys.</p>
         </div>
       ) : (
@@ -393,10 +381,10 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-slate-900">{item.name}</h3>
+                      <h3 className="font-bold text-foreground">{item.name}</h3>
                       <span className="badge">{item.category}</span>
                       {item.tags.map(tag => (
-                        <span key={tag} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                        <span key={tag} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                           #{tag}
                         </span>
                       ))}
@@ -438,34 +426,27 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                       Edit
                     </button>
                     {canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => deleteCredential(item)}
-                        className="btn btn-secondary !border-rose-200 !text-rose-700 hover:!bg-rose-50 px-2.5 py-1.5 text-xs"
-                      >
-                        <Trash2 size={13} />
-                        Delete
-                      </button>
+                      <DeleteRecordAction kind="vault" ids={[item.id]} names={[item.name]} url={`/api/projects/${projectId}/vault/credentials/${item.id}`} compact onDeleted={onChanged} />
                     )}
                   </div>
                 </div>
 
-                {item.notes && <p className="text-xs text-slate-600 whitespace-pre-line">{item.notes}</p>}
+                {item.notes && <p className="text-xs text-muted-foreground whitespace-pre-line">{item.notes}</p>}
 
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 pt-1">
                   {SECRET_LABELS.filter(f => item.secret_field_names.includes(f.key)).map(field => {
                     const val = revealed ? revealed[field.key] : undefined
                     return (
-                      <div key={field.key} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                      <div key={field.key} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <p className="muted text-[11px]">{field.label}</p>
-                          <p className="truncate font-mono text-slate-800">{val ?? MASKED_SECRET_VALUE}</p>
+                          <p className="truncate font-mono text-foreground">{val ?? MASKED_SECRET_VALUE}</p>
                         </div>
                         <button
                           type="button"
                           title={`Copy ${field.label}`}
                           onClick={() => copyField(item.id, field.key, val)}
-                          className="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           <Copy size={13} />
                         </button>
@@ -473,16 +454,16 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                     )
                   })}
                   {revealed?.custom_fields?.map((cf, idx) => (
-                    <div key={`${cf.label}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div key={`${cf.label}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs">
                       <div className="min-w-0">
                         <p className="muted text-[11px]">{cf.label}</p>
-                        <p className="truncate font-mono text-slate-800">{cf.value || '—'}</p>
+                        <p className="truncate font-mono text-foreground">{cf.value || '—'}</p>
                       </div>
                       <button
                         type="button"
                         title={`Copy ${cf.label}`}
                         onClick={() => copyField(item.id, `custom:${cf.label}`, cf.value)}
-                        className="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                       >
                         <Copy size={13} />
                       </button>
@@ -492,10 +473,10 @@ export function CredentialsPanel({ projectId, userRole, userId, credentials, onC
                     item.secret_field_names
                       .filter(f => f.startsWith('custom:'))
                       .map(f => (
-                        <div key={f} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                        <div key={f} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs">
                           <div className="min-w-0">
                             <p className="muted text-[11px]">{f.slice(7)}</p>
-                            <p className="truncate font-mono text-slate-800">{MASKED_SECRET_VALUE}</p>
+                            <p className="truncate font-mono text-foreground">{MASKED_SECRET_VALUE}</p>
                           </div>
                         </div>
                       ))}

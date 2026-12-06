@@ -18,15 +18,15 @@ export const DEVELOPER_STATUS_OPTIONS: DeveloperLifecycleStatus[] = [
 export function developerStatusBadgeClass(status: DeveloperLifecycleStatus): string {
   switch (status) {
     case 'ACTIVE':
-      return '!bg-emerald-50 !text-emerald-700'
+      return '!bg-success !text-success-foreground'
     case 'PENDING':
-      return '!bg-amber-50 !text-amber-800'
+      return '!bg-warning !text-warning-foreground'
     case 'EXPIRED':
-      return '!bg-orange-50 !text-orange-800'
+      return '!bg-warning !text-warning-foreground'
     case 'CANCELLED':
-      return '!bg-slate-100 !text-slate-600'
+      return '!bg-muted !text-muted-foreground'
     case 'INACTIVE':
-      return '!bg-rose-50 !text-rose-700'
+      return '!bg-destructive !text-destructive-foreground'
   }
 }
 

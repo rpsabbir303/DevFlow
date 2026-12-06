@@ -1,7 +1,8 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { Copy, Download, Eye, EyeOff, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { Copy, Download, Eye, EyeOff, Lock, Pencil, Plus, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { DeleteRecordAction } from '@/components/delete-record-action'
 import {
   ENV_PRESETS,
   isProductionEnvironment,
@@ -205,19 +206,6 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
     }
   }
 
-  async function deleteVar(item: VaultEnvVarItem) {
-    if (!window.confirm(`Delete ${item.env_key} (${item.environment})?`)) return
-    try {
-      const res = await fetch(`/api/projects/${projectId}/vault/env-vars/${item.id}`, { method: 'DELETE' })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || 'Delete failed')
-      toast.success('Variable deleted')
-      onChanged()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed')
-    }
-  }
-
   const filtered = variables.filter(v => {
     if (envFilter && v.environment !== envFilter) return false
     const q = search.trim().toLowerCase()
@@ -287,7 +275,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
         <form onSubmit={saveVariable} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">{editingId ? 'Edit environment variable' : 'Add environment variable'}</h3>
-            <button type="button" onClick={resetForm} className="text-xs font-semibold text-slate-500">
+            <button type="button" onClick={resetForm} className="text-xs font-semibold text-muted-foreground">
               Cancel
             </button>
           </div>
@@ -339,7 +327,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
               <input className="input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Purpose of this variable" />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 text-sm text-secondary-foreground">
             <input type="checkbox" checked={isSecret} onChange={e => setIsSecret(e.target.checked)} />
             Encrypt as secret (masked by default; encrypted at rest with AES-256-GCM)
           </label>
@@ -358,7 +346,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
         <form onSubmit={submitImport} className="card space-y-4 p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-bold">Import .env file</h3>
-            <button type="button" onClick={() => setShowImport(false)} className="text-xs font-semibold text-slate-500">
+            <button type="button" onClick={() => setShowImport(false)} className="text-xs font-semibold text-muted-foreground">
               Cancel
             </button>
           </div>
@@ -398,7 +386,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
               onChange={e => setImportContent(e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          <label className="flex items-center gap-2 text-xs text-secondary-foreground">
             <input type="checkbox" checked={importOverwrite} onChange={e => setImportOverwrite(e.target.checked)} />
             Overwrite existing keys in {importEnv}
           </label>
@@ -414,7 +402,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
       )}
 
       {grouped.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-slate-500">
+        <div className="card p-10 text-center text-sm text-muted-foreground">
           No environment variables stored for this project yet.
         </div>
       ) : (
@@ -423,12 +411,12 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
             const canExportEnv = true
             return (
               <div key={envName} className="card overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/80 px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-slate-900">{envName}</h3>
+                    <h3 className="font-bold text-foreground">{envName}</h3>
                     <span className="badge">{items.length}</span>
                     {isProductionEnvironment(envName) && (
-                      <span className="badge !bg-amber-50 !text-amber-700">Production</span>
+                      <span className="badge !bg-warning !text-warning-foreground">Production</span>
                     )}
                   </div>
                   {canExportEnv && (
@@ -455,14 +443,14 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-100 text-slate-500">
+                      <tr className="border-b border-border text-muted-foreground">
                         <th className="px-4 py-2.5 font-semibold">Key</th>
                         <th className="px-4 py-2.5 font-semibold">Value</th>
                         <th className="px-4 py-2.5 font-semibold">Updated</th>
                         <th className="px-4 py-2.5 font-semibold">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border">
                       {items.map(item => {
                         const revealed = revealedValues[item.id]
                         const displayVal = item.is_secret ? revealed ?? MASKED_SECRET_VALUE : item.value
@@ -470,22 +458,22 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                         const canEdit = Boolean(userRole && userId)
 
                         return (
-                          <tr key={item.id} className="hover:bg-slate-50/70">
+                          <tr key={item.id} className="hover:bg-muted/70">
                             <td className="px-4 py-2.5">
-                              <p className="font-mono font-semibold text-slate-900">{item.env_key}</p>
+                              <p className="font-mono font-semibold text-foreground">{item.env_key}</p>
                               {item.description && <p className="muted text-[11px]">{item.description}</p>}
                             </td>
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2">
-                                <span className="max-w-xs truncate font-mono text-slate-700">{displayVal}</span>
+                                <span className="max-w-xs truncate font-mono text-secondary-foreground">{displayVal}</span>
                                 {item.is_secret && !item.can_reveal && (
-                                  <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                                  <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                                     <Lock size={10} /> Admin only
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-2.5 text-slate-500">
+                            <td className="px-4 py-2.5 text-muted-foreground">
                               {formatDisplayDate(item.updated_at) || new Date(item.updated_at).toLocaleDateString()}
                             </td>
                             <td className="px-4 py-2.5">
@@ -495,7 +483,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                                     type="button"
                                     title={revealed !== undefined ? 'Hide' : 'Reveal'}
                                     onClick={() => revealVar(item)}
-                                    className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                                    className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                                   >
                                     {revealed !== undefined ? <EyeOff size={13} /> : <Eye size={13} />}
                                   </button>
@@ -505,7 +493,7 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                                     type="button"
                                     title="Copy value"
                                     onClick={() => copyVar(item)}
-                                    className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                                    className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                                   >
                                     <Copy size={13} />
                                   </button>
@@ -515,20 +503,13 @@ export function EnvVarsPanel({ projectId, userRole, userId, variables, onChanged
                                     type="button"
                                     title="Edit"
                                     onClick={() => startEdit(item)}
-                                    className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                                    className="rounded p-1.5 text-muted-foreground hover:bg-muted"
                                   >
                                     <Pencil size={13} />
                                   </button>
                                 )}
                                 {canDelete && (
-                                  <button
-                                    type="button"
-                                    title="Delete"
-                                    onClick={() => deleteVar(item)}
-                                    className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
+                                  <DeleteRecordAction kind="vault" ids={[item.id]} names={[`${item.env_key} (${item.environment})`]} url={`/api/projects/${projectId}/vault/env-vars/${item.id}`} compact onDeleted={onChanged} />
                                 )}
                               </div>
                             </td>

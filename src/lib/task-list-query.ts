@@ -48,3 +48,7 @@ export function taskListHref(base: string, state: TaskListState, changes: Partia
   if (next.page > 1) params.set('page', String(next.page))
   return `${base}${params.size ? `?${params}` : ''}`
 }
+
+export function taskPageAfterDelete(page: number, visibleRowsBeforeDelete: number): number {
+  return page > 1 && visibleRowsBeforeDelete === 1 ? page - 1 : page
+}

@@ -102,13 +102,13 @@ export function CompanySettingsForm({
 
   return (
     <form onSubmit={save} className="card max-w-3xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <div className="flex items-center gap-4">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="Company logo" className="h-14 w-auto max-w-40 rounded-lg border border-slate-200 object-contain p-1" />
+            <img src={logoUrl} alt="Company logo" className="h-14 w-auto max-w-40 rounded-lg border border-border object-contain p-1" />
           ) : (
-            <div className="grid h-14 w-14 place-items-center rounded-xl bg-indigo-600 text-lg font-bold text-white">
+            <div className="grid h-14 w-14 place-items-center rounded-xl bg-primary text-lg font-bold text-primary-foreground">
               {name.charAt(0).toUpperCase() || 'D'}
             </div>
           )}
@@ -205,7 +205,7 @@ export function CompanySettingsForm({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
           {error}
         </p>
       )}

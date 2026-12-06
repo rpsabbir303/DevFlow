@@ -32,7 +32,7 @@ export interface RpcPermissionSpec {
   signature: string
   securityDefiner: true
   fixedSearchPath: 'public'
-  allowedCaller: 'ADMIN' | 'ACTIVE_DEVELOPER'
+  allowedCaller: 'ADMIN' | 'ACTIVE_DEVELOPER' | 'ADMIN_OR_ACTIVE_DEVELOPER'
   anonCanExecute: false
   authenticatedCanExecute: true
 }
@@ -297,6 +297,15 @@ export const DEVFLOW_TABLES: readonly TablePermissionSpec[] = [
 ] as const
 
 export const DEVFLOW_RPCS: readonly RpcPermissionSpec[] = [
+  {
+    name: 'delete_devflow_records',
+    signature: 'public.delete_devflow_records(text,uuid[])',
+    securityDefiner: true,
+    fixedSearchPath: 'public',
+    allowedCaller: 'ADMIN_OR_ACTIVE_DEVELOPER',
+    anonCanExecute: false,
+    authenticatedCanExecute: true,
+  },
   {
     name: 'create_task',
     signature: 'public.create_task(jsonb)',

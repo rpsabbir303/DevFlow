@@ -194,7 +194,7 @@ export function DeveloperProjectAssignments({
       </div>
 
       {!loading && data && !developerActive && (
-        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+        <p className="mt-4 rounded-lg bg-warning p-3 text-xs text-warning-foreground">
           This developer is not ACTIVE. Only ACTIVE developers can be assigned to new projects; existing assignments can still be removed.
         </p>
       )}
@@ -205,11 +205,11 @@ export function DeveloperProjectAssignments({
             <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading project assignments...
           </p>
         ) : loadError ? (
-          <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
             {loadError}
           </p>
         ) : memberships.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center">
+          <div className="rounded-lg border border-dashed border-border p-6 text-center">
             <p className="text-sm font-semibold">Not assigned to any project</p>
             <p className="muted mt-1 text-xs">Use “Assign to projects” to give this developer access to project work.</p>
           </div>
@@ -230,7 +230,7 @@ export function DeveloperProjectAssignments({
                 {memberships.map(membership => (
                   <tr key={membership.project_id}>
                     <td>
-                      <Link href={`/admin/projects/${membership.project_id}?tab=team`} className="font-semibold text-indigo-600 hover:underline">
+                      <Link href={`/admin/projects/${membership.project_id}?tab=team`} className="font-semibold text-primary hover:underline">
                         {membership.name}
                       </Link>
                     </td>
@@ -291,7 +291,7 @@ export function DeveloperProjectAssignments({
         }
       >
         {pendingRelease ? (
-          <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+          <div role="alert" className="space-y-2 rounded-lg bg-warning p-4 text-sm text-warning-foreground">
             <p className="font-semibold">Active task assignments will be released</p>
             <p>
               {developerName || 'This developer'} still has {pendingRelease.total} active task assignment(s) in{' '}
@@ -318,7 +318,7 @@ export function DeveloperProjectAssignments({
                   <p className="font-semibold">No projects available</p>
                   <p className="mt-1 text-xs">
                     Create a project first from{' '}
-                    <Link href="/admin/projects/new" className="font-semibold text-indigo-600 hover:underline">
+                    <Link href="/admin/projects/new" className="font-semibold text-primary hover:underline">
                       New project
                     </Link>
                     .
@@ -327,7 +327,7 @@ export function DeveloperProjectAssignments({
               }
             />
             {saveError && (
-              <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+              <p role="alert" className="mt-3 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
                 {saveError}
               </p>
             )}
@@ -360,7 +360,7 @@ export function DeveloperProjectAssignments({
         {removeTarget && (
           <div className="space-y-3 text-sm">
             {removeTarget.active_task_count > 0 ? (
-              <div role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">
+              <div role="alert" className="rounded-lg bg-warning p-4 text-warning-foreground">
                 <p className="font-semibold">{removeTarget.active_task_count} active task assignment(s)</p>
                 <p className="mt-1">
                   This developer is still assigned to active tasks in {removeTarget.name}. They will be unassigned from those tasks when
@@ -374,7 +374,7 @@ export function DeveloperProjectAssignments({
               Submissions, time entries, audit records, and assignments on approved or cancelled tasks are preserved.
             </p>
             {saveError && (
-              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">
+              <p role="alert" className="rounded-lg bg-destructive p-3 text-destructive-foreground">
                 {saveError}
               </p>
             )}

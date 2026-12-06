@@ -1261,6 +1261,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_devflow_records: { Args: { p_kind: string; p_ids: string[] }; Returns: number }
       can_access_project: { Args: { p_project_id: string }; Returns: boolean }
       create_task: { Args: { p_payload: Json }; Returns: string }
       developer_update_task_status: {

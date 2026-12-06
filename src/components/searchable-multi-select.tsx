@@ -61,13 +61,13 @@ export function SearchableMultiSelect({
   }
 
   if (items.length === 0) {
-    return <div className="rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-600">{emptyMessage}</div>
+    return <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">{emptyMessage}</div>
   }
 
   return (
     <div className="space-y-3">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <input
           type="search"
           className="input !pl-9"
@@ -77,12 +77,12 @@ export function SearchableMultiSelect({
           onChange={event => setQuery(event.target.value)}
         />
       </div>
-      <div className="flex items-center justify-between text-xs text-slate-500">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
           {selected.length} selected of {items.length}
         </span>
         {selected.length > 0 && !disabled && (
-          <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={() => onChange([])}>
+          <button type="button" className="font-semibold text-primary hover:underline" onClick={() => onChange([])}>
             Clear selection
           </button>
         )}
@@ -90,7 +90,7 @@ export function SearchableMultiSelect({
       {visible.length === 0 ? (
         <p className="muted py-4 text-center text-sm">{noMatchMessage}</p>
       ) : (
-        <ul className={`${maxHeightClass} divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200`}>
+        <ul className={`${maxHeightClass} divide-y divide-border overflow-y-auto rounded-lg border border-border`}>
           {visible.map(item => {
             const checked = selectedSet.has(item.id)
             const inputId = `select-${item.id}`
@@ -98,22 +98,22 @@ export function SearchableMultiSelect({
               <li key={item.id}>
                 <label
                   htmlFor={inputId}
-                  className={`flex cursor-pointer items-start gap-3 p-3 text-sm hover:bg-slate-50 ${
-                    checked ? 'bg-indigo-50/60' : ''
+                  className={`flex cursor-pointer items-start gap-3 p-3 text-sm hover:bg-muted ${
+                    checked ? 'bg-secondary/60' : ''
                   } ${item.disabled || disabled ? 'cursor-not-allowed opacity-60' : ''}`}
                 >
                   <input
                     id={inputId}
                     type="checkbox"
-                    className="mt-1 h-4 w-4 rounded border-slate-300"
+                    className="mt-1 h-4 w-4 rounded border-border"
                     checked={checked}
                     disabled={item.disabled || disabled}
                     onChange={() => toggle(item.id)}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-slate-900">{item.title}</span>
-                    {item.subtitle && <span className="block truncate text-xs text-slate-500">{item.subtitle}</span>}
-                    {item.meta && <span className="block truncate text-xs text-slate-500">{item.meta}</span>}
+                    <span className="block truncate font-semibold text-foreground">{item.title}</span>
+                    {item.subtitle && <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>}
+                    {item.meta && <span className="block truncate text-xs text-muted-foreground">{item.meta}</span>}
                   </span>
                   {item.badge && <span className="badge shrink-0">{item.badge}</span>}
                 </label>

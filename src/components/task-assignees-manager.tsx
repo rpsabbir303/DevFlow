@@ -114,7 +114,7 @@ export function TaskAssigneesManager({
         }
       >
         {locked && (
-          <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+          <p className="mb-3 rounded-lg bg-warning p-3 text-xs text-warning-foreground">
             Assignees of approved or cancelled tasks are kept as history and cannot be changed.
           </p>
         )}
@@ -135,7 +135,7 @@ export function TaskAssigneesManager({
                   Assign developers to the project first from the{' '}
                   <Link
                     href={payload ? `/admin/projects/${payload.project_id}?tab=team` : '/admin/projects'}
-                    className="font-semibold text-indigo-600 hover:underline"
+                    className="font-semibold text-primary hover:underline"
                   >
                     project Team tab
                   </Link>
@@ -146,7 +146,7 @@ export function TaskAssigneesManager({
           />
         )}
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          <p role="alert" className="mt-3 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
             {error}
           </p>
         )}

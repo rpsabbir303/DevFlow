@@ -208,7 +208,7 @@ export function ProjectTeamManager({
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="label !mb-0">Assigned developers ({members.length})</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/admin/projects/${projectId}?tab=team`} className="text-xs font-semibold text-indigo-600 hover:underline">
+              <Link href={`/admin/projects/${projectId}?tab=team`} className="text-xs font-semibold text-primary hover:underline">
                 Manage team
               </Link>
               {assignButton}
@@ -219,7 +219,7 @@ export function ProjectTeamManager({
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading team...
             </p>
           ) : loadError ? (
-            <p role="alert" className="text-sm text-rose-700">
+            <p role="alert" className="text-sm text-destructive-foreground">
               {loadError}
             </p>
           ) : members.length === 0 ? (
@@ -251,11 +251,11 @@ export function ProjectTeamManager({
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading team...
             </p>
           ) : loadError ? (
-            <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+            <p role="alert" className="rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
               {loadError}
             </p>
           ) : members.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center">
+            <div className="rounded-lg border border-dashed border-border p-6 text-center">
               <p className="text-sm font-semibold">No developers assigned yet</p>
               <p className="muted mt-1 text-xs">
                 Assign ACTIVE developers to give them access to this project and make them available for task assignment.
@@ -278,7 +278,7 @@ export function ProjectTeamManager({
                   {members.map(member => (
                     <tr key={member.developer_id}>
                       <td>
-                        <Link href={`/admin/developers/${member.developer_id}`} className="font-semibold text-indigo-600 hover:underline">
+                        <Link href={`/admin/developers/${member.developer_id}`} className="font-semibold text-primary hover:underline">
                           {member.full_name}
                         </Link>
                         <p className="muted text-xs">{member.email}</p>
@@ -341,7 +341,7 @@ export function ProjectTeamManager({
         }
       >
         {pendingRelease ? (
-          <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+          <div role="alert" className="space-y-2 rounded-lg bg-warning p-4 text-sm text-warning-foreground">
             <p className="font-semibold">Active task assignments will be released</p>
             <p>
               {pendingRelease.names.join(', ') || 'The removed developers'}{' '}
@@ -367,7 +367,7 @@ export function ProjectTeamManager({
                   <p className="font-semibold">No active developers available</p>
                   <p className="mt-1 text-xs">
                     Invite and activate a developer first from{' '}
-                    <Link href="/admin/developers" className="font-semibold text-indigo-600 hover:underline">
+                    <Link href="/admin/developers" className="font-semibold text-primary hover:underline">
                       Developers
                     </Link>
                     .
@@ -376,7 +376,7 @@ export function ProjectTeamManager({
               }
             />
             {saveError && (
-              <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+              <p role="alert" className="mt-3 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground">
                 {saveError}
               </p>
             )}
@@ -409,7 +409,7 @@ export function ProjectTeamManager({
         {removeTarget && (
           <div className="space-y-3 text-sm">
             {removeTarget.active_task_count > 0 ? (
-              <div role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">
+              <div role="alert" className="rounded-lg bg-warning p-4 text-warning-foreground">
                 <p className="font-semibold">{removeTarget.active_task_count} active task assignment(s)</p>
                 <p className="mt-1">
                   {removeTarget.full_name} is still assigned to active tasks in this project. They will be unassigned from those tasks
@@ -423,7 +423,7 @@ export function ProjectTeamManager({
               Submissions, time entries, audit records, and assignments on approved or cancelled tasks are preserved.
             </p>
             {saveError && (
-              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">
+              <p role="alert" className="rounded-lg bg-destructive p-3 text-destructive-foreground">
                 {saveError}
               </p>
             )}

@@ -7,6 +7,7 @@ import { TaskPageNav } from '@/components/task-page-nav'
 import { parseTaskListState } from './task-list-query'
 import { beginTaskMove } from './task-board-move'
 import { TaskBoard } from '@/components/task-board'
+import { NotificationList } from '@/components/notification-list'
 import { taskDisplayId } from './task-id'
 
 const mocks = vi.hoisted(() => ({ supabaseServer: vi.fn() }))
@@ -51,6 +52,12 @@ function viewDatabase(allowedProject: string) {
 }
 
 describe('rendered task listing and role boundaries', () => {
+  it('shows clear empty states after the last deletable row is removed', () => {
+    const tasks = renderToStaticMarkup(<TaskListTable data={{ rows: [], total: 0 }} state={parseTaskListState({})} base="/admin/tasks" statuses={[]} title="Tasks" />)
+    const notifications = renderToStaticMarkup(<NotificationList initial={[]} />)
+    expect(tasks).toContain('No matching tasks found.')
+    expect(notifications).toContain('No notifications yet.')
+  })
   it('shows one short ID on the list and board while links retain the UUID', () => {
     const id = '11111111-1111-4111-8111-111111111111'
     const row = { id, title: 'Build API', project_name: 'Alpha', assignee_name: 'Ayesha', priority: 'HIGH', status: 'ASSIGNED', deadline: null }
