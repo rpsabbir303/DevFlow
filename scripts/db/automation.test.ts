@@ -317,6 +317,30 @@ describe('Database Automation SQL Safety & Reconciliation Guardrails', () => {
     expect(() => assertReadOnlySql('WITH x AS (SELECT 1) UPDATE public.projects SET name = \'a\'')).toThrow()
   })
 
+  it('keeps catalog diagnostic expected_functions in sync with every DEVFLOW_RPCS application RPC', () => {
+    const reconSql = readFileSync(
+      join(process.cwd(), 'supabase', 'diagnostics', '004_full_migration_reconciliation.sql'),
+      'utf8',
+    )
+    const block = reconSql.match(/expected_functions\(function_name\)\s+AS\s+\(([\s\S]*?)\)\s*SELECT/i)?.[1] ?? ''
+    const allowlisted = [...block.matchAll(/\('([a-z0-9_]+)'\)/gi)].map(m => m[1])
+    expect(allowlisted.length).toBeGreaterThan(0)
+    expect(reconSql).toContain('20261206090000_guarded_record_deletion.sql')
+    expect(reconSql).toContain("audit_version', 'devflow_reconciliation_v2'")
+
+    for (const rpc of DEVFLOW_RPCS) {
+      expect(allowlisted, `missing expected_functions entry for ${rpc.name}`).toContain(rpc.name)
+    }
+
+    const deleteRpc = DEVFLOW_RPCS.find(r => r.name === 'delete_devflow_records')
+    expect(deleteRpc).toBeDefined()
+    expect(deleteRpc?.signature).toBe('public.delete_devflow_records(text,uuid[])')
+    expect(deleteRpc?.securityDefiner).toBe(true)
+    expect(deleteRpc?.fixedSearchPath).toBe('public')
+    expect(deleteRpc?.anonCanExecute).toBe(false)
+    expect(deleteRpc?.authenticatedCanExecute).toBe(true)
+  })
+
   it('redacts tokens, keys, project refs, and Postgres URLs from CLI output', () => {
     const fakeEnv = {
       NEXT_PUBLIC_SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',

@@ -5,6 +5,12 @@
 --   - 20261203060000_complete_backend_integration.sql
 --   - 20261203070000_developer_invitations_lifecycle.sql
 --   - 20261203080000_project_vault_system.sql
+--   - 20261206090000_guarded_record_deletion.sql
+--
+-- expected_functions must include every application RPC listed in
+-- DEVFLOW_RPCS (src/lib/supabase/permissions-matrix.ts), plus helper/trigger
+-- functions required for security reconciliation. Keep this allowlist in sync
+-- when adding new SECURITY DEFINER RPCs.
 --
 -- Strictly read-only SELECT returning a single JSONB inspection document.
 -- Zero schema, privilege, policy, or row mutations.
@@ -50,6 +56,7 @@ expected_functions(function_name) AS (
     ('create_task'),
     ('update_task_assignments'),
     ('developer_update_task_status'),
+    ('delete_devflow_records'),
     ('on_work_submitted'),
     ('on_work_reviewed'),
     ('on_task_assigned'),
@@ -64,7 +71,7 @@ expected_functions(function_name) AS (
     ('is_valid_aes_gcm_envelope')
 )
 SELECT jsonb_build_object(
-  'audit_version', 'devflow_reconciliation_v1',
+  'audit_version', 'devflow_reconciliation_v2',
   'inspected_as', current_user,
   'current_database', current_database(),
   'migration_history_table_exists', to_regclass('supabase_migrations.schema_migrations') IS NOT NULL,
